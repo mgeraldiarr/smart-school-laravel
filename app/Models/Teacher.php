@@ -20,6 +20,11 @@ class Teacher extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    /** Kelas yang diwalikan guru ini (paling banyak satu). */
+    public function homeroomClass() {
+        return $this->hasOne(SchoolClass::class, 'homeroom_teacher_id');
+    }
+
     public function schedules() {
         return $this->hasMany(Schedule::class, 'teacher_id');
     }

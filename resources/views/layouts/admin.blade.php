@@ -25,6 +25,10 @@
             <x-admin.nav-link :href="route('admin.dashboard')" icon="home" :active="request()->routeIs('admin.dashboard')">Beranda</x-admin.nav-link>
             <x-admin.nav-link :href="route('admin.students.index')" icon="students" :active="request()->routeIs('admin.students.*')">Siswa</x-admin.nav-link>
             <x-admin.nav-link :href="route('admin.teachers.index')" icon="teacher" :active="request()->routeIs('admin.teachers.*')">Guru</x-admin.nav-link>
+            <x-admin.nav-link :href="route('admin.classes.index')" icon="classes" :active="request()->routeIs('admin.classes.*')">Kelas</x-admin.nav-link>
+            <x-admin.nav-link :href="route('admin.schedules.index')" icon="calendar" :active="request()->routeIs('admin.schedules.*')">Jadwal</x-admin.nav-link>
+            <x-admin.nav-link :href="route('admin.subjects.index')" icon="book" :active="request()->routeIs('admin.subjects.*')">Mata pelajaran</x-admin.nav-link>
+            <x-admin.nav-link :href="route('admin.substitutions.index')" icon="alert" :active="request()->routeIs('admin.substitutions.*')">Guru berhalangan</x-admin.nav-link>
             <x-admin.nav-link :href="route('admin.grades.index')" icon="grades" :active="request()->routeIs('admin.grades.*')">Nilai</x-admin.nav-link>
             <x-admin.nav-link :href="route('admin.import.create', 'siswa')" icon="upload" :active="request()->routeIs('admin.import.*')">Impor Excel</x-admin.nav-link>
         </nav>

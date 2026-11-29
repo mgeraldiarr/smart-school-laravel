@@ -13,9 +13,19 @@ class SchoolClass extends Model
         'name',
         'grade',
         'academic_year',
+        'homeroom_teacher_id',
     ];
 
     public function students() {
         return $this->hasMany(Student::class, 'class_id');
+    }
+
+    public function schedules() {
+        return $this->hasMany(Schedule::class, 'class_id');
+    }
+
+    /** Wali kelas (boleh kosong). */
+    public function homeroomTeacher() {
+        return $this->belongsTo(Teacher::class, 'homeroom_teacher_id');
     }
 }

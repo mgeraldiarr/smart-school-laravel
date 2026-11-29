@@ -1,10 +1,13 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\AdminFaceController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ParentMonitoringController;
 use App\Http\Controllers\Api\GradeController;
 use App\Http\Controllers\Api\AttendanceController;
+use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\TeacherAttendanceController;
 
 
 /*
@@ -15,8 +18,11 @@ use App\Http\Controllers\Api\AttendanceController;
 
 // Public Authentication Endpoints
 Route::prefix('auth')->group(function () {
-    Route::post('/teacher/login', [AuthController::class, 'loginTeacher']);
-    Route::post('/parent/login', [AuthController::class, 'loginParent']);
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+
+    // Usang: tetap berjalan sampai semua aplikasi memakai /auth/login.
+    Route::post('/teacher/login', [AuthController::class, 'loginTeacher'])->middleware('throttle:login');
+    Route::post('/parent/login', [AuthController::class, 'loginParent'])->middleware('throttle:login');
     
     // Pemulihan Akun via Gmail OTP (dibatasi per email, lihat AppServiceProvider)
     Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:otp-send');
@@ -43,6 +49,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/attendance/face-scan', [AttendanceController::class, 'faceScan']);
         Route::get('/teacher/attendance/session', [AttendanceController::class, 'sessionAttendance']);
         Route::post('/teacher/attendance/manual', [AttendanceController::class, 'manualAttendance']);
+        Route::post('/teacher/attendance/start', [TeacherAttendanceController::class, 'start']);
+        Route::post('/teacher/attendance/unavailable', [TeacherAttendanceController::class, 'unavailable']);
+        Route::get('/teacher/attendance/face-embeddings', [AttendanceController::class, 'faceEmbeddings']);
 
         // modul nilai akademik siswa (guru)
         Route::get('/teacher/grades', [GradeController::class, 'index']);
@@ -52,12 +61,30 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // penunjang mobile: jadwal guru dan daftar siswa per kelas
         Route::get('/teacher/schedules', [AttendanceController::class, 'teacherSchedules']);
+        Route::get('/teacher/profile', [AttendanceController::class, 'teacherProfile']);
         Route::get('/teacher/classes/{classId}/students', [AttendanceController::class, 'classStudents'])->whereNumber('classId');
+    });
+
+    // Notifikasi di aplikasi (guru dan wali), hanya milik pengguna sendiri.
+    Route::middleware('role:teacher,parent')->prefix('notifications')->group(function () {
+        Route::get('/', [NotificationController::class, 'index']);
+        Route::post('/read-all', [NotificationController::class, 'readAll']);
+        Route::post('/{id}/read', [NotificationController::class, 'read'])->whereNumber('id');
+    });
+
+    // Khusus admin di aplikasi: hanya pendaftaran wajah siswa.
+    Route::middleware('role:admin')->prefix('admin')->group(function () {
+        Route::get('/classes', [AdminFaceController::class, 'classes']);
+        Route::get('/classes/{classId}/students', [AdminFaceController::class, 'classStudents'])->whereNumber('classId');
+        Route::post('/students/{id}/face-enrollment', [AdminFaceController::class, 'enroll'])->whereNumber('id');
+        Route::delete('/students/{id}/face-enrollment', [AdminFaceController::class, 'destroy'])->whereNumber('id');
     });
 
     // Khusus wali murid: hanya data anak yang tertaut ke akunnya.
     Route::middleware('role:parent')->prefix('parent')->group(function () {
         Route::get('/student-status', [ParentMonitoringController::class, 'todayStatus']);
         Route::get('/student-grades', [ParentMonitoringController::class, 'studentGrades']);
+        Route::get('/attendance-recap', [ParentMonitoringController::class, 'attendanceRecap']);
+        Route::get('/schedules', [ParentMonitoringController::class, 'weeklySchedules']);
     });
 });

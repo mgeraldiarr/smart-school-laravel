@@ -4,8 +4,12 @@ use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\GradeController;
 use App\Http\Controllers\Admin\ImportController;
+use App\Http\Controllers\Admin\ScheduleController;
+use App\Http\Controllers\Admin\SchoolClassController;
 use App\Http\Controllers\Admin\SearchController;
 use App\Http\Controllers\Admin\StudentController;
+use App\Http\Controllers\Admin\SubjectController;
+use App\Http\Controllers\Admin\SubstitutionController;
 use App\Http\Controllers\Admin\TeacherController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +31,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::resource('students', StudentController::class)->except('show');
         Route::resource('teachers', TeacherController::class)->except('show');
+        Route::resource('classes', SchoolClassController::class)->except('show');
+        Route::resource('schedules', ScheduleController::class)->except('show');
+        Route::resource('subjects', SubjectController::class)->except('show');
+        Route::resource('substitutions', SubstitutionController::class)->only(['index', 'edit', 'update']);
 
         Route::prefix('import/{type}')->whereIn('type', array_keys(ImportController::IMPORTS))->group(function () {
             Route::get('/', [ImportController::class, 'create'])->name('import.create');

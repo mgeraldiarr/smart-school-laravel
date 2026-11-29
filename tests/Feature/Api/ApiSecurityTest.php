@@ -39,6 +39,11 @@ class ApiSecurityTest extends AdminTestCase
         $this->class = $this->makeClass('8-A');
         $this->schedule = $this->makeSchedule($this->teacher, $this->class, 'Senin');
         $this->student = $this->makeStudent(['class_id' => $this->class->id, 'full_name' => 'Ahmad Rizki']);
+        $this->student->forceFill([
+            'face_embedding' => [array_fill(0, 192, 0.072)],
+            'face_model_version' => 'mobilefacenet-v1',
+            'face_enrolled_at' => now(),
+        ])->save();
     }
 
     protected function tearDown(): void
@@ -100,10 +105,10 @@ class ApiSecurityTest extends AdminTestCase
     {
         Sanctum::actingAs($this->teacher->user);
 
-        $this->postJson('/api/attendance/face-scan', $this->scanPayload() + [
+        $this->postJson('/api/attendance/face-scan', array_merge($this->scanPayload(), [
             'confidence_score' => 0.91,
             'captured_photo' => 'attendance/2026-11-23/ahmad.jpg',
-        ])->assertCreated()->assertJsonPath('data.status', 'Hadir');
+        ]))->assertCreated()->assertJsonPath('data.status', 'Hadir');
 
         $attendance = Attendance::firstOrFail();
         $this->assertSame('2026-11-23', Carbon::parse($attendance->date)->toDateString());
@@ -137,6 +142,7 @@ class ApiSecurityTest extends AdminTestCase
         $this->postJson('/api/attendance/face-scan', [
             'student_id' => $outsider->id,
             'schedule_id' => $this->schedule->id,
+            'confidence_score' => 0.9,
         ])->assertStatus(422);
     }
 
@@ -270,12 +276,12 @@ class ApiSecurityTest extends AdminTestCase
 
     private function scanPayload(): array
     {
-        return ['student_id' => $this->student->id, 'schedule_id' => $this->schedule->id];
+        return ['student_id' => $this->student->id, 'schedule_id' => $this->schedule->id, 'confidence_score' => 0.9];
     }
 
     private function manualPayload(string $status): array
     {
-        return $this->scanPayload() + ['status' => $status];
+        return ['student_id' => $this->student->id, 'schedule_id' => $this->schedule->id, 'status' => $status];
     }
 
     private function makeParentUser(): User

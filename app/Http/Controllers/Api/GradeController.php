@@ -10,6 +10,7 @@ use App\Models\Grade;
 use App\Models\Schedule;
 use App\Models\Student;
 use App\Models\Teacher;
+use App\Services\NotificationService;
 use Carbon\Carbon;
 
 class GradeController extends Controller
@@ -116,6 +117,7 @@ class GradeController extends Controller
             'teacher_notes'   => $validated['teacher_notes'] ?? null,
             'assessment_date' => $validated['assessment_date'] ?? Carbon::today()->toDateString(),
         ]);
+        app(NotificationService::class)->gradeSaved($grade, isNew: true);
 
         return response()->json([
             'status'  => 'success',
@@ -139,7 +141,13 @@ class GradeController extends Controller
             'assessment_date' => 'nullable|date',
         ]);
 
-        $grade->update($validated);
+        $grade->fill($validated);
+        // Wali hanya diberi tahu bila angkanya berubah (bukan catatan/judul saja).
+        $scoreChanged = $grade->isDirty('score') && (float) $grade->getOriginal('score') !== (float) $grade->score;
+        $grade->save();
+        if ($scoreChanged) {
+            app(NotificationService::class)->gradeSaved($grade, isNew: false);
+        }
 
         return response()->json([
             'status'  => 'success',

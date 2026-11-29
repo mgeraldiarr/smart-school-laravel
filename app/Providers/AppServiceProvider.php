@@ -26,11 +26,18 @@ class AppServiceProvider extends ServiceProvider
         // semua request terlihat dari IP yang sama.
         RateLimiter::for('otp-send', fn (Request $request) => Limit::perMinute(3)
             ->by('otp-send|'.$this->otpKey($request))
-            ->response($this->tooManyOtpAttempts(...)));
+            ->response($this->tooManyAttempts(...)));
 
         RateLimiter::for('otp-verify', fn (Request $request) => Limit::perMinute(5)
             ->by('otp-verify|'.$this->otpKey($request))
-            ->response($this->tooManyOtpAttempts(...)));
+            ->response($this->tooManyAttempts(...)));
+
+        // Login (terpadu maupun rute lama): dibatasi per identifier + IP agar
+        // tebakan sandi lambat. Rute lama memakai field `nuptk` / `nis`.
+        RateLimiter::for('login', fn (Request $request) => Limit::perMinute(5)
+            ->by('login|'.strtolower(trim((string) ($request->input('identifier')
+                ?? $request->input('nuptk') ?? $request->input('nis')))).'|'.$request->ip())
+            ->response($this->tooManyAttempts(...)));
     }
 
     private function otpKey(Request $request): string
@@ -38,7 +45,7 @@ class AppServiceProvider extends ServiceProvider
         return strtolower(trim((string) $request->input('email'))) ?: $request->ip();
     }
 
-    private function tooManyOtpAttempts(Request $request, array $headers)
+    private function tooManyAttempts(Request $request, array $headers)
     {
         return response()->json([
             'status' => 'error',
