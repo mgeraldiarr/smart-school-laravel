@@ -7,8 +7,12 @@ use App\Models\Attendance;
 use App\Models\Schedule;
 use App\Models\Student;
 use App\Models\Teacher;
+use App\Models\TeacherAttendance;
+use App\Services\LessonAccess;
+use App\Services\NotificationService;
 use App\Support\SchoolDay;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -22,14 +26,20 @@ class AttendanceController extends Controller
         $validated = $request->validate([
             'student_id' => 'required|exists:students,id',
             'schedule_id' => 'required|exists:schedules,id',
-            'confidence_score' => 'nullable|numeric|between:0,1',
+            // Skor kemiripan dari pencocokan di HP; di bawah batas berarti bukan orang yang sama.
+            'confidence_score' => 'required|numeric|between:0,1',
             'captured_photo' => 'nullable|string|max:2048',
         ]);
+
+        $threshold = (float) config('face.threshold');
+        if ((float) $validated['confidence_score'] < $threshold) {
+            $this->fail('Kemiripan wajah di bawah batas '.$threshold.'. Scan ulang atau gunakan presensi manual.', 422);
+        }
 
         $now = Carbon::now();
         $today = $now->toDateString();
         $teacher = $this->currentTeacher();
-        $schedule = $this->ownedSchedule($teacher, (int) $validated['schedule_id']);
+        $schedule = $this->lessonSchedule($teacher, (int) $validated['schedule_id'], $now);
         $student = Student::with(['schoolClass'])->findOrFail($validated['student_id']);
 
         // Scan wajah hanya selama jam pelajaran; setelah itu guru memakai presensi manual.
@@ -43,6 +53,10 @@ class AttendanceController extends Controller
         }
 
         $this->ensureStudentInClass($student, $schedule);
+
+        if (! $student->isFaceEnrolled() || $student->face_model_version !== config('face.model_version')) {
+            $this->fail("Wajah {$student->full_name} belum didaftarkan. Gunakan presensi manual.", 422);
+        }
 
         // Proteksi anti double-scan: cek apakah sistem sudah absen di jadwal hari ini untuk siswa yang sama
         $existing = Attendance::where('student_id', $student->id)
@@ -75,6 +89,7 @@ class AttendanceController extends Controller
             'confidence_score' => $validated['confidence_score'] ?? null,
             'captured_photo_url' => $validated['captured_photo'] ?? null,
         ]);
+        app(NotificationService::class)->attendanceRecorded($attendance);
 
         return response()->json([
             'status' => 'success',
@@ -102,8 +117,17 @@ class AttendanceController extends Controller
         ]);
 
         $date = $validated['date'] ?? Carbon::today()->toDateString();
-        $schedule = $this->ownedSchedule($this->currentTeacher(), (int) $validated['schedule_id']);
+        $schedule = $this->lessonSchedule($this->currentTeacher(), (int) $validated['schedule_id'], $date);
 
+        return response()->json([
+            'status' => 'success',
+            'data' => self::sessionData($schedule, $date),
+        ], 200);
+    }
+
+    /** Isi sesi presensi: dipakai GET session dan POST /teacher/attendance/start. */
+    public static function sessionData(Schedule $schedule, string $date): array
+    {
         // ambil seluruh siswa di kelas tersebut
         $students = Student::where('class_id', $schedule->class_id)
             ->where('is_active', true)
@@ -130,28 +154,25 @@ class AttendanceController extends Controller
             ];
         });
 
-        return response()->json([
-            'status' => 'success',
-            'data' => [
-                'schedule' => [
-                    'id' => $schedule->id,
-                    'class_name' => $schedule->schoolClass->name ?? '-',
-                    'subject' => $schedule->subject->name ?? '-',
-                    'day' => $schedule->day_of_week,
-                    'time' => "{$schedule->start_time} - {$schedule->end_time}",
-                    'date' => $date,
-                ],
-                'summary' => [
-                    'total_students' => $students->count(),
-                    'hadir' => $sessionList->where('status', 'Hadir')->count(),
-                    'sakit' => $sessionList->where('status', 'Sakit')->count(),
-                    'izin' => $sessionList->where('status', 'Izin')->count(),
-                    'alpa' => $sessionList->where('status', 'Alpa')->count(),
-                    'belum_absen' => $sessionList->where('status', Attendance::NOT_RECORDED)->count(),
-                ],
-                'students' => $sessionList->values(),
+        return [
+            'schedule' => [
+                'id' => $schedule->id,
+                'class_name' => $schedule->schoolClass->name ?? '-',
+                'subject' => $schedule->subject->name ?? '-',
+                'day' => $schedule->day_of_week,
+                'time' => "{$schedule->start_time} - {$schedule->end_time}",
+                'date' => $date,
             ],
-        ], 200);
+            'summary' => [
+                'total_students' => $students->count(),
+                'hadir' => $sessionList->where('status', 'Hadir')->count(),
+                'sakit' => $sessionList->where('status', 'Sakit')->count(),
+                'izin' => $sessionList->where('status', 'Izin')->count(),
+                'alpa' => $sessionList->where('status', 'Alpa')->count(),
+                'belum_absen' => $sessionList->where('status', Attendance::NOT_RECORDED)->count(),
+            ],
+            'students' => $sessionList->values(),
+        ];
     }
 
     // 3. Fallback Manual Guru
@@ -169,7 +190,7 @@ class AttendanceController extends Controller
         $now = Carbon::now();
         $today = $now->toDateString();
         $teacher = $this->currentTeacher();
-        $schedule = $this->ownedSchedule($teacher, (int) $validated['schedule_id']);
+        $schedule = $this->lessonSchedule($teacher, (int) $validated['schedule_id'], $now);
         $student = Student::findOrFail($validated['student_id']);
 
         if (isset($validated['date']) && Carbon::parse($validated['date'])->toDateString() !== $today) {
@@ -188,6 +209,7 @@ class AttendanceController extends Controller
             'schedule_id' => $schedule->id,
             'date' => $today,
         ]);
+        $statusChanged = ! $attendance->exists || $attendance->status !== $validated['status'];
         $attendance->fill([
             'status' => $validated['status'],
             'method' => 'manual_teacher',
@@ -197,6 +219,11 @@ class AttendanceController extends Controller
             $attendance->check_in_time = $now->toTimeString();
         }
         $attendance->save();
+
+        // Wali hanya diberi tahu bila statusnya benar-benar berubah.
+        if ($statusChanged) {
+            app(NotificationService::class)->attendanceRecorded($attendance);
+        }
 
         return response()->json([
             'status' => 'success',
@@ -211,19 +238,114 @@ class AttendanceController extends Controller
         ], 200);
     }
 
+    // Galeri wajah untuk scan guru: embedding siswa aktif di kelas jadwal ini yang
+    // sudah daftar wajah dengan model yang sama. Pencocokan dilakukan di HP.
+    // Hanya pada hari jadwal itu, supaya data wajah tidak diunduh di luar keperluan.
+    // GET /api/teacher/attendance/face-embeddings?schedule_id=
+    public function faceEmbeddings(Request $request)
+    {
+        $validated = $request->validate(['schedule_id' => 'required|exists:schedules,id']);
+        $now = Carbon::now();
+        $schedule = $this->lessonSchedule($this->currentTeacher(), (int) $validated['schedule_id'], $now);
+        if (! SchoolDay::isScheduledOn($schedule, $now)) {
+            $this->fail("Jadwal ini berlangsung hari {$schedule->day_of_week}, bukan hari ini.", 422);
+        }
+        $today = $now->toDateString();
+        $modelVersion = config('face.model_version');
+
+        $students = Student::where('class_id', $schedule->class_id)
+            ->where('is_active', true)
+            ->orderBy('full_name')
+            ->get();
+
+        $statuses = Attendance::where('schedule_id', $schedule->id)
+            ->where('date', $today)
+            ->pluck('status', 'student_id');
+
+        $gallery = $students
+            ->filter(fn (Student $s) => $s->isFaceEnrolled() && $s->face_model_version === $modelVersion)
+            ->map(fn (Student $s) => [
+                'student_id' => $s->id,
+                'nis' => $s->nis,
+                'name' => $s->full_name,
+                'status' => $statuses->get($s->id, Attendance::NOT_RECORDED),
+                'embeddings' => $s->face_embedding ?? [],
+            ])
+            ->values();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'schedule_id' => $schedule->id,
+                'model_version' => $modelVersion,
+                'threshold' => (float) config('face.threshold'),
+                'total_students' => $students->count(),
+                'not_enrolled' => $students->count() - $gallery->count(),
+                'students' => $gallery,
+            ],
+        ], 200);
+    }
+
+    // Ringkasan profil guru: wali kelas, kelas & mapel yang diampu, beban mengajar.
+    // GET /api/teacher/profile
+    public function teacherProfile()
+    {
+        $teacher = $this->currentTeacher()->load('homeroomClass');
+        $schedules = Schedule::with(['schoolClass', 'subject'])->where('teacher_id', $teacher->id)->get();
+
+        $minutes = $schedules->sum(fn ($s) => Carbon::parse($s->start_time)->diffInMinutes(Carbon::parse($s->end_time)));
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'homeroom_class' => $teacher->homeroomClass
+                    ? ['id' => $teacher->homeroomClass->id, 'name' => $teacher->homeroomClass->name]
+                    : null,
+                'classes' => $schedules->pluck('schoolClass.name')->filter()->unique()->sort()->values(),
+                'subjects' => $schedules->pluck('subject.name')->filter()->unique()->sort()->values(),
+                'lessons_per_week' => $schedules->count(),
+                'minutes_per_week' => (int) $minutes,
+            ],
+        ], 200);
+    }
+
     // 4. ambil jadwal mengajar guru
     // GET /api/teacher/schedules
+    // Dengan ?date=YYYY-MM-DD: jadwal hari itu, termasuk saat guru ini menjadi
+    // pengganti, beserta status kehadiran guru (kontrak API §3).
     public function teacherSchedules(Request $request)
     {
         $teacher = $this->currentTeacher();
-        $day = $request->query('day'); // filter opsional: misal "Senin"
-        $query = Schedule::with(['schoolClass', 'subject'])
-            ->where('teacher_id', $teacher->id);
-        if ($day) {
-            $query->where('day_of_week', $day);
+        $validated = $request->validate([
+            'day' => 'nullable|string',
+            'date' => 'nullable|date_format:Y-m-d',
+        ]);
+        $date = $validated['date'] ?? null;
+        $day = $date ? SchoolDay::nameOf(Carbon::parse($date)) : ($validated['day'] ?? null);
+
+        $schedules = Schedule::with(['schoolClass', 'subject', 'teacher'])
+            ->where('teacher_id', $teacher->id)
+            ->when($day, fn ($q) => $q->where('day_of_week', $day))
+            ->get();
+
+        $records = collect();
+        if ($date) {
+            $substituteIds = TeacherAttendance::where('date', $date)
+                ->where('substitute_teacher_id', $teacher->id)
+                ->where('status', 'Digantikan')
+                ->pluck('schedule_id');
+            $schedules = $schedules->merge(
+                Schedule::with(['schoolClass', 'subject', 'teacher'])->whereIn('id', $substituteIds)->get()
+            );
+            $records = TeacherAttendance::with('substitute')
+                ->where('date', $date)
+                ->whereIn('schedule_id', $schedules->pluck('id'))
+                ->get()
+                ->keyBy('schedule_id');
         }
-        $schedules = $query->orderBy('start_time', 'asc')->get()->map(function ($sch) {
-            return [
+
+        $data = $schedules->sortBy('start_time')->values()->map(function (Schedule $sch) use ($teacher, $date, $records) {
+            $row = [
                 'id' => $sch->id,
                 'class_id' => $sch->class_id,
                 'class_name' => $sch->schoolClass->name ?? '-',
@@ -233,11 +355,26 @@ class AttendanceController extends Controller
                 'start_time' => Carbon::parse($sch->start_time)->format('H:i'),
                 'end_time' => Carbon::parse($sch->end_time)->format('H:i'),
             ];
+            if (! $date) {
+                return $row;
+            }
+
+            $record = $records->get($sch->id);
+            $isSubstitute = (int) $sch->teacher_id !== (int) $teacher->id;
+
+            return $row + [
+                'is_substitute' => $isSubstitute,
+                'original_teacher_name' => $isSubstitute ? ($sch->teacher->full_name ?? '-') : null,
+                'substitute_teacher_name' => $record?->isSubstituted() ? $record->substitute?->full_name : null,
+                'teacher_attendance_status' => $record->status ?? TeacherAttendance::NOT_CONFIRMED,
+                'confirmed_at' => $record?->confirmed_at,
+                'exception' => null,
+            ];
         });
 
         return response()->json([
             'status' => 'success',
-            'data' => $schedules,
+            'data' => $data,
         ], 200);
     }
 
@@ -276,16 +413,10 @@ class AttendanceController extends Controller
         return $teacher;
     }
 
-    /** Jadwal hanya bisa dipakai oleh guru pengampunya. */
-    private function ownedSchedule(Teacher $teacher, int $scheduleId): Schedule
+    /** Guru pengampu, atau guru pengganti yang ditunjuk untuk tanggal itu. */
+    private function lessonSchedule(Teacher $teacher, int $scheduleId, CarbonInterface|string $date): Schedule
     {
-        $schedule = Schedule::with(['subject', 'schoolClass'])->findOrFail($scheduleId);
-        // Cast ke int: driver MySQL tertentu mengembalikan ID sebagai string.
-        if ((int) $schedule->teacher_id !== (int) $teacher->id) {
-            $this->fail('Jadwal ini bukan jadwal mengajar Anda.', 403);
-        }
-
-        return $schedule;
+        return app(LessonAccess::class)->schedule($teacher, $scheduleId, $date);
     }
 
     private function ensureStudentInClass(Student $student, Schedule $schedule): void

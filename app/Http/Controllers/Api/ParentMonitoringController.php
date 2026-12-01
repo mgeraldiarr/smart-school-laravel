@@ -10,6 +10,8 @@ use App\Models\Student;
 use App\Models\Schedule;
 use App\Models\Attendance;
 use App\Models\Grade;
+use App\Models\TeacherAttendance;
+use App\Support\SchoolDay;
 use Carbon\Carbon;
 
 class ParentMonitoringController extends Controller
@@ -27,11 +29,116 @@ class ParentMonitoringController extends Controller
         }
 
         // Jika orang tua memilih anak tertentu (opsional), atau default anak pertama
+        $students = $parent->students()->with('schoolClass.homeroomTeacher');
         if ($request->has('student_id')) {
-            return $parent->students()->with('schoolClass')->find($request->student_id);
+            return $students->find($request->student_id);
         }
 
-        return $parent->students()->with('schoolClass')->first();
+        return $students->first();
+    }
+
+    private function childNotFound()
+    {
+        return response()->json([
+            'status'  => 'error',
+            'message' => 'Data anak tidak ditemukan untuk akun orang tua ini.'
+        ], 404);
+    }
+
+    /**
+     * 3. Rekap presensi anak per bulan, dikelompokkan per tanggal.
+     * GET /api/parent/attendance-recap?month=YYYY-MM
+     */
+    public function attendanceRecap(Request $request)
+    {
+        $validated = $request->validate(['month' => 'nullable|date_format:Y-m']);
+        $student = $this->getStudentForParent($request);
+        if (!$student) {
+            return $this->childNotFound();
+        }
+
+        $month = $validated['month'] ?? Carbon::today()->format('Y-m');
+        $start = Carbon::createFromFormat('Y-m-d', "{$month}-01")->startOfDay();
+
+        $records = Attendance::with('schedule.subject')
+            ->where('student_id', $student->id)
+            ->whereBetween('date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()])
+            ->orderByDesc('date')
+            ->get();
+
+        $count = fn ($items, string $status) => $items->where('status', $status)->count();
+
+        $days = $records
+            ->groupBy(fn ($r) => Carbon::parse($r->date)->toDateString())
+            ->map(fn ($items, $date) => [
+                'date' => $date,
+                'day' => SchoolDay::nameOf(Carbon::parse($date)),
+                'hadir' => $count($items, 'Hadir'),
+                'sakit' => $count($items, 'Sakit'),
+                'izin' => $count($items, 'Izin'),
+                'alpa' => $count($items, 'Alpa'),
+                'records' => $items->sortBy(fn ($r) => $r->schedule->start_time ?? '')->map(fn ($r) => [
+                    'subject' => $r->schedule->subject->name ?? '-',
+                    'time_slot' => $r->schedule
+                        ? substr($r->schedule->start_time, 0, 5).' - '.substr($r->schedule->end_time, 0, 5)
+                        : '-',
+                    'status' => $r->status,
+                    'method' => $r->method,
+                    'check_in_time' => $r->check_in_time ? Carbon::parse($r->check_in_time)->format('H:i') : null,
+                ])->values(),
+            ])
+            ->values();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'month' => $month,
+                'summary' => [
+                    'hadir' => $count($records, 'Hadir'),
+                    'sakit' => $count($records, 'Sakit'),
+                    'izin' => $count($records, 'Izin'),
+                    'alpa' => $count($records, 'Alpa'),
+                ],
+                'days' => $days,
+            ],
+        ], 200);
+    }
+
+    /**
+     * 4. Jadwal pelajaran mingguan kelas anak (Senin-Sabtu).
+     * GET /api/parent/schedules
+     */
+    public function weeklySchedules(Request $request)
+    {
+        $student = $this->getStudentForParent($request);
+        if (!$student) {
+            return $this->childNotFound();
+        }
+
+        $schedules = Schedule::with(['subject', 'teacher'])
+            ->where('class_id', $student->class_id)
+            ->orderBy('start_time')
+            ->get()
+            ->groupBy('day_of_week');
+
+        $days = collect(['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'])->map(fn ($day) => [
+            'day' => $day,
+            'schedules' => ($schedules->get($day) ?? collect())->map(fn ($s) => [
+                'id' => $s->id,
+                'subject_name' => $s->subject->name ?? '-',
+                'teacher_name' => $s->teacher->full_name ?? '-',
+                'start_time' => substr($s->start_time, 0, 5),
+                'end_time' => substr($s->end_time, 0, 5),
+            ])->values(),
+        ]);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'class' => $student->schoolClass->name ?? '-',
+                'days' => $days,
+            ],
+        ], 200);
     }
 
     /**
@@ -76,12 +183,23 @@ class ParentMonitoringController extends Controller
             ->get()
             ->keyBy('schedule_id');
 
-        $scheduleStatuses = $schedules->map(function ($sch) use ($attendances) {
+        // Kehadiran guru per pelajaran (keputusan tim #3): hadir, berhalangan, atau digantikan.
+        $teacherRecords = TeacherAttendance::with('substitute')
+            ->where('date', $date)
+            ->whereIn('schedule_id', $schedules->pluck('id'))
+            ->get()
+            ->keyBy('schedule_id');
+
+        $scheduleStatuses = $schedules->map(function ($sch) use ($attendances, $teacherRecords) {
             $record = $attendances->get($sch->id);
+            $teacherRecord = $teacherRecords->get($sch->id);
             return [
                 'schedule_id'   => $sch->id,
                 'subject'       => $sch->subject->name ?? '-',
                 'teacher'       => $sch->teacher->full_name ?? '-',
+                'teacher_status' => $teacherRecord->status ?? TeacherAttendance::NOT_CONFIRMED,
+                'substitute_teacher' => $teacherRecord?->isSubstituted() ? $teacherRecord->substitute?->full_name : null,
+                'exception' => null, // Menyusul bersama fitur pengecualian jadwal.
                 'time_slot'     => "{$sch->start_time} - {$sch->end_time}",
                 'status'        => $record ? $record->status : Attendance::NOT_RECORDED,
                 'method'        => $record ? $record->method : null,
@@ -109,6 +227,7 @@ class ParentMonitoringController extends Controller
                     'nis'        => $student->nis,
                     'name'       => $student->full_name,
                     'class'      => $student->schoolClass->name ?? '-',
+                    'homeroom_teacher' => $student->schoolClass?->homeroomTeacher?->full_name,
                 ],
                 'date_info' => [
                     'date'        => $date,

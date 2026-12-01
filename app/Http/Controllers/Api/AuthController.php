@@ -17,8 +17,136 @@ use App\Models\SchoolParent;
 
 class AuthController extends Controller
 {
+    private const LOGIN_FAILED = 'NUPTK/NIS atau kata sandi salah.';
+
     /**
-     * 1. Login Guru via NUPTK & Password
+     * 0. Login terpadu: satu kolom untuk NUPTK guru, NIS (akun wali), atau
+     * username admin, dicari dengan urutan itu.
+     * POST /api/auth/login
+     */
+    public function login(Request $request)
+    {
+        $validated = $request->validate([
+            'identifier' => 'required|string',
+            'password' => 'required|string',
+        ]);
+
+        [$user, $student, $teacher] = $this->resolveLogin(trim($validated['identifier']));
+
+        // Sandi dicek sebelum status aktif: kalau tidak, respons 403 membocorkan
+        // bahwa identifier tersebut terdaftar.
+        if (! $user || ! Hash::check($validated['password'], $user->password)) {
+            return response()->json(['status' => 'error', 'message' => self::LOGIN_FAILED], 401);
+        }
+
+        if (! $user->is_active) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Akun ini dinonaktifkan. Hubungi admin sekolah.',
+            ], 403);
+        }
+
+        $data = ['token' => $user->createToken($user->role.'-auth-token')->plainTextToken]
+            + match ($user->role) {
+                'teacher' => $this->teacherPayload($teacher),
+                'parent' => $this->parentPayload($user, $student),
+                default => [
+                    'user' => $this->userPayload($user),
+                    'admin' => $this->adminProfile($user),
+                ],
+            };
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Autentikasi berhasil.',
+            'data' => $data,
+        ], 200);
+    }
+
+    /**
+     * Akun pemilik identifier: [user, siswa (untuk wali), guru (untuk guru)].
+     *
+     * @return array{0: ?User, 1: ?Student, 2: ?Teacher}
+     */
+    private function resolveLogin(string $identifier): array
+    {
+        $teacher = Teacher::with('user')->where('nuptk', $identifier)->first();
+        if ($teacher?->user) {
+            return [$teacher->user, null, $teacher];
+        }
+
+        $student = Student::with('schoolClass')->where('nis', $identifier)->first();
+        if ($student) {
+            $user = $this->parentUserFor($student);
+            if ($user) {
+                return [$user, $student, null];
+            }
+        }
+
+        $admin = User::where('username', $identifier)->where('role', 'admin')->first();
+
+        return [$admin, null, null];
+    }
+
+    /** Akun wali untuk siswa: username = NIS, atau lewat relasi parent_students. */
+    private function parentUserFor(Student $student): ?User
+    {
+        return User::where('username', $student->nis)->where('role', 'parent')->first()
+            ?? $student->parents()->with('user')->first()?->user;
+    }
+
+    private function userPayload(User $user): array
+    {
+        return [
+            'id' => $user->id,
+            'email' => $user->email,
+            'role' => $user->role,
+            'must_change_password' => $user->must_change_password,
+        ];
+    }
+
+    private function adminProfile(User $user): array
+    {
+        return ['id' => $user->id, 'username' => $user->username, 'email' => $user->email];
+    }
+
+    private function teacherPayload(Teacher $teacher): array
+    {
+        return [
+            'user' => $this->userPayload($teacher->user),
+            'teacher' => [
+                'id' => $teacher->id,
+                'nuptk' => $teacher->nuptk,
+                'full_name' => $teacher->full_name,
+                'phone_number' => $teacher->phone_number,
+            ],
+        ];
+    }
+
+    private function parentPayload(User $user, Student $student): array
+    {
+        $parent = SchoolParent::where('user_id', $user->id)->first();
+
+        return [
+            'user' => $this->userPayload($user),
+            'parent' => [
+                'id' => $parent?->id,
+                'full_name' => $parent?->full_name ?? 'Wali Murid',
+                'phone_number' => $parent?->phone_number,
+            ],
+            'student' => [
+                'id' => $student->id,
+                'nis' => $student->nis,
+                'full_name' => $student->full_name,
+                'class' => $student->schoolClass->name ?? '-',
+                'birth_date' => $student->birth_date,
+                'is_active' => $student->is_active,
+            ],
+        ];
+    }
+
+    /**
+     * 1. Login Guru via NUPTK & Password (usang, diganti POST /auth/login)
      */
     public function loginTeacher(Request $request)
     {
@@ -56,21 +184,7 @@ class AuthController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Autentikasi Guru berhasil.',
-            'data' => [
-                'token' => $token,
-                'user' => [
-                    'id' => $teacher->user->id,
-                    'email' => $teacher->user->email,
-                    'role' => $teacher->user->role,
-                    'must_change_password' => $teacher->user->must_change_password,
-                ],
-                'teacher' => [
-                    'id' => $teacher->id,
-                    'nuptk' => $teacher->nuptk,
-                    'full_name' => $teacher->full_name,
-                    'phone_number' => $teacher->phone_number,
-                ]
-            ]
+            'data' => ['token' => $token] + $this->teacherPayload($teacher),
         ], 200);
     }
 
@@ -93,16 +207,7 @@ class AuthController extends Controller
             ], 404);
         }
 
-        // Cari akun wali murid berdasarkan username (NIS)
-        $user = User::where('username', $validated['nis'])
-            ->where('role', 'parent')
-            ->first();
-
-        // Fallback: Jika username bukan NIS, cari via relasi parent_students
-        if (!$user) {
-            $parentRecord = $student->parents()->with('user')->first();
-            $user = $parentRecord?->user;
-        }
+        $user = $this->parentUserFor($student);
 
         if (!$user) {
             return response()->json([
@@ -125,34 +230,12 @@ class AuthController extends Controller
             ], 401);
         }
 
-        $parent = SchoolParent::where('user_id', $user->id)->first();
         $token = $user->createToken('parent-auth-token')->plainTextToken;
 
         return response()->json([
             'status' => 'success',
             'message' => 'Autentikasi Orang Tua berhasil.',
-            'data' => [
-                'token' => $token,
-                'user' => [
-                    'id' => $user->id,
-                    'email' => $user->email,
-                    'role' => $user->role,
-                    'must_change_password' => $user->must_change_password,
-                ],
-                'parent' => [
-                    'id' => $parent?->id,
-                    'full_name' => $parent?->full_name ?? 'Wali Murid',
-                    'phone_number' => $parent?->phone_number,
-                ],
-                'student' => [
-                    'id' => $student->id,
-                    'nis' => $student->nis,
-                    'full_name' => $student->full_name,
-                    'class' => $student->schoolClass->name ?? '-',
-                    'birth_date' => $student->birth_date,
-                    'is_active' => $student->is_active,
-                ]
-            ]
+            'data' => ['token' => $token] + $this->parentPayload($user, $student),
         ], 200);
     }
 
@@ -168,6 +251,8 @@ class AuthController extends Controller
             $profile = Teacher::where('user_id', $user->id)->first();
         } elseif ($user->role === 'parent') {
             $profile = SchoolParent::with('students.schoolClass')->where('user_id', $user->id)->first();
+        } elseif ($user->role === 'admin') {
+            $profile = $this->adminProfile($user);
         }
 
         return response()->json([

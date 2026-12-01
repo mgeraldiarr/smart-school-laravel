@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Models\Attendance;
 use App\Models\Schedule;
 use App\Models\SchoolClass;
+use App\Models\SchoolParent;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
@@ -45,6 +46,22 @@ abstract class AdminTestCase extends TestCase
             'class_id' => $attributes['class_id'] ?? $this->makeClass(fake()->unique()->bothify('#-?'))->id,
             'is_active' => true,
         ]);
+    }
+
+    /** Akun wali (username = NIS) yang tertaut ke siswa. */
+    protected function makeParentAccount(Student $student, string $email = 'wali@example.com', string $password = 'secret123'): User
+    {
+        $user = User::create([
+            'email' => $email,
+            'username' => $student->nis,
+            'password' => $password,
+            'role' => 'parent',
+            'is_active' => true,
+        ]);
+        $parent = SchoolParent::create(['user_id' => $user->id, 'full_name' => 'Budi Pratama']);
+        $parent->students()->attach($student->id);
+
+        return $user;
     }
 
     protected function makeTeacher(string $nuptk = '1111222233334444', string $email = 'guru@example.com'): Teacher

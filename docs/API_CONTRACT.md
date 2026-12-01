@@ -48,7 +48,7 @@ Gagal validasi (422 dari `validate()` Laravel) menambahkan `errors`:
 ### Kode HTTP
 
 | Kode | Arti | Yang dilakukan aplikasi |
-|---|---|---|
+| --- | --- | --- |
 | 200 / 201 | Berhasil / data baru dibuat | Tampilkan hasil |
 | 401 | Token tidak valid atau kedaluwarsa, atau login gagal | Hapus sesi, kembali ke Login (kecuali di layar login: tampilkan `message`) |
 | 403 | Peran salah, akun nonaktif, atau bukan data miliknya | Tampilkan `message` |
@@ -61,27 +61,27 @@ Gagal validasi (422 dari `validate()` Laravel) menambahkan `errors`:
 ### Format data
 
 | Jenis | Format | Contoh |
-|---|---|---|
+| --- | --- | --- |
 | Penamaan field | `snake_case` | `student_name` |
 | Tanggal | `YYYY-MM-DD` | `2026-11-23` |
 | Jam | `HH:mm` (tampilan) atau `HH:mm:ss` (jam tercatat) | `07:30`, `07:05:12` |
 | Bulan | `YYYY-MM` | `2026-11` |
-| Zona waktu | Semua tanggal/jam dalam WIB (`Asia/Jakarta`) | |
+| Zona waktu | Semua tanggal/jam dalam WIB (`Asia/Jakarta`) | - |
 | Nilai | angka desimal 0–100 | `87.5` |
-| Hari | `Senin`, `Selasa`, `Rabu`, `Kamis`, `Jumat`, `Sabtu` | |
+| Hari | `Senin`, `Selasa`, `Rabu`, `Kamis`, `Jumat`, `Sabtu` | - |
 
 ### Daftar nilai resmi (enum)
 
 Aplikasi wajib memetakan nilai ini di **satu tempat**, bukan di tiap halaman.
 
 | Nama | Nilai | Keterangan |
-|---|---|---|
-| Peran (`role`) | `teacher`, `parent`, `admin` | |
+| --- | --- | --- |
+| Peran (`role`) | `teacher`, `parent`, `admin` | - |
 | Status presensi siswa | `Hadir`, `Sakit`, `Izin`, `Alpa`, `Belum_Absen` | `Belum_Absen` hanya muncul di respons, tidak pernah disimpan |
 | Metode presensi | `face_scan`, `manual_teacher`, `auto_close` | `auto_close` = diisi Alpa otomatis oleh server (**Baru**) |
 | Status kehadiran guru | `Hadir`, `Berhalangan`, `Digantikan`, `Belum_Konfirmasi` | `Belum_Konfirmasi` hanya di respons |
-| Jenis asesmen | `Tugas`, `UTS`, `UAS` | |
-| Jenis pengecualian jadwal | `jam_kosong`, `libur` | |
+| Jenis asesmen | `Tugas`, `UTS`, `UAS` | - |
+| Jenis pengecualian jadwal | `jam_kosong`, `libur` | - |
 
 ---
 
@@ -173,7 +173,9 @@ status hari itu:
       "day_of_week": "Senin", "start_time": "07:30", "end_time": "09:00",
       "is_substitute": false,
       "original_teacher_name": null,
+      "substitute_teacher_name": null,
       "teacher_attendance_status": "Belum_Konfirmasi",
+      "confirmed_at": null,
       "exception": null
     }
   ]
@@ -181,11 +183,14 @@ status hari itu:
 ```
 
 - `is_substitute`: `true` bila jadwal ini milik guru lain dan guru yang login ditunjuk sebagai pengganti.
+- `substitute_teacher_name`: untuk guru pemilik, nama pengganti bila jadwal ini `Digantikan`. Guru pemilik tidak bisa lagi memulai, membuka sesi, scan, atau presensi manual untuk tanggal itu (403).
+- `confirmed_at`: jam konfirmasi mulai mengajar (`HH:mm:ss`), `null` bila belum. Pengganti yang sudah mulai tetap berstatus `Digantikan`.
+- `exception` selalu `null` sampai fitur pengecualian jadwal dibuat.
 - `exception`: `null` atau `{ "type": "jam_kosong" | "libur", "note": "Rapat guru" }`. Jadwal dengan pengecualian tidak bisa dimulai dan tidak menghasilkan Alpa.
 
 Tanpa `date`, respons sama seperti sekarang (field tambahan boleh `null`).
 
-### POST /teacher/attendance/start — **Baru** (Konfirmasi Mulai Mengajar)
+### POST /teacher/attendance/start — **Ada** (Konfirmasi Mulai Mengajar)
 
 Mencatat kehadiran guru dan membuka sesi presensi siswa.
 
@@ -198,40 +203,56 @@ Mencatat kehadiran guru dan membuka sesi presensi siswa.
 - 422: di luar waktu konfirmasi (**15 menit sebelum mulai** sampai jam selesai), hari berbeda, atau jadwal punya pengecualian.
 - 403: bukan jadwal guru ini, dan guru ini juga bukan pengganti yang ditunjuk.
 
-### POST /teacher/attendance/unavailable — **Baru** (Laporan Berhalangan)
+- Guru yang sudah melapor berhalangan tapi tetap datang (belum ada pengganti) boleh memulai; statusnya menjadi `Hadir`.
+
+### POST /teacher/attendance/unavailable — **Ada** (Laporan Berhalangan)
 
 ```json
-{ "schedule_id": 12, "date": "2026-11-23", "reason": "Sakit" }
+{ "schedule_id": 12, "date": "2026-11-23", "reason": "Sakit", "note": "Demam" }
 ```
 
-- 201: status kehadiran guru untuk jadwal & tanggal itu menjadi `Berhalangan`. Admin mendapat tugas menunjuk pengganti di web; setelah ditunjuk, statusnya menjadi `Digantikan` dan wali murid menerima notifikasi.
-- 422: tanggal sudah lewat, atau sesi sudah dimulai.
+`reason`: `Sakit`, `Izin`, `Dinas`, `Rapat`, `Lainnya`. `note` opsional (maks. 500). Hanya guru pemilik jadwal.
+
+- 201: status kehadiran guru untuk jadwal & tanggal itu menjadi `Berhalangan`. Laporan muncul di menu web **Guru berhalangan**; setelah admin menunjuk pengganti, statusnya menjadi `Digantikan`, pengganti menerima `substitute_assigned`, dan wali murid kelas itu menerima `teacher_substituted`.
+- 409: pengganti sudah ditunjuk.
+- 422: tanggal/jam pelajaran sudah lewat, tanggal bukan hari jadwal itu, atau sesi sudah dimulai.
 
 ### GET /teacher/attendance/session — **Ada**
 
 Query: `schedule_id`, `date` (opsional). Status siswa memakai enum resmi, termasuk `Belum_Absen`.
 Pengganti yang ditunjuk juga boleh membuka sesi ini (**Ubah**).
 
-### GET /teacher/attendance/face-embeddings — **Baru**
+### GET /teacher/attendance/face-embeddings — **Ada**
 
-Data wajah siswa untuk dicocokkan di HP. Query: `schedule_id`. Hanya bisa diambil pada hari jadwal itu.
+Data wajah siswa untuk dicocokkan di HP. Query: `schedule_id`. Hanya guru pengampu, dan hanya
+pada hari jadwal itu (selain itu 422).
 
 ```json
 {
   "status": "success",
   "data": {
+    "schedule_id": 12,
     "model_version": "mobilefacenet-v1",
+    "threshold": 0.75,
+    "total_students": 30,
+    "not_enrolled": 4,
     "students": [
-      { "student_id": 21, "nis": "20260001", "name": "Ahmad Rizki", "embeddings": [[0.0132, -0.2210, "..."]] }
+      {
+        "student_id": 21, "nis": "20260001", "name": "Ahmad Rizki",
+        "status": "Belum_Absen",
+        "embeddings": [[0.0132, -0.2210, "..."]]
+      }
     ]
   }
 }
 ```
 
-Siswa yang belum mendaftarkan wajah tidak dikirim. HP menyimpan data ini sementara dan
-menghapusnya setelah sesi berakhir.
+- Hanya siswa aktif di kelas jadwal itu yang sudah daftar wajah dengan `model_version` yang sama.
+- `status` = presensi siswa di jadwal ini hari ini (enum resmi).
+- `threshold` dipakai HP sebagai batas cocok, supaya batas diatur di satu tempat (`config/face.php`).
+- HP menyimpan data ini hanya di memori selama layar pemindai terbuka.
 
-### POST /attendance/face-scan — **Ada**
+### POST /attendance/face-scan — **Ubah**
 
 ```json
 { "student_id": 21, "schedule_id": 12, "confidence_score": 0.91, "captured_photo": null }
@@ -239,10 +260,11 @@ menghapusnya setelah sesi berakhir.
 
 - 201: tercatat `Hadir`.
 - 409: sudah tercatat; `data` = `{ "student_name", "status", "check_in_time" }`.
-- 422: di luar jam pelajaran, atau siswa bukan anggota kelas jadwal ini.
+- 422: di luar jam pelajaran, siswa bukan anggota kelas jadwal ini, wajah siswa belum
+  didaftarkan, atau `confidence_score` di bawah `threshold`.
 
-`confidence_score` adalah tingkat kecocokan dari HP (0–1). `captured_photo` dibiarkan `null`
-sampai ada endpoint unggah foto.
+`confidence_score` **wajib**: kemiripan hasil pencocokan di HP (0–1). `captured_photo` dibiarkan
+`null` sampai ada endpoint unggah foto.
 
 ### POST /teacher/attendance/manual — **Ada**
 
@@ -260,11 +282,11 @@ Hanya untuk kelas yang diajar guru ini.
 ### Nilai — **Ada**
 
 | Metode | Path | Keterangan |
-|---|---|---|
+| --- | --- | --- |
 | GET | `/teacher/grades` | Filter: `class_id`, `subject_id`, `assessment_type`, `student_id`. Hanya nilai milik guru ini. |
 | POST | `/teacher/grades` | `student_id`, `subject_id`, `class_id`, `assessment_type`, `title`, `score`, `teacher_notes?`, `assessment_date?`. Hanya mapel yang diajar guru di kelas itu. |
 | PUT | `/teacher/grades/{id}` | `title?`, `score?`, `teacher_notes?`, `assessment_date?` |
-| DELETE | `/teacher/grades/{id}` | |
+| DELETE | `/teacher/grades/{id}` | - |
 
 Satu baris nilai = satu asesmen. Halaman Input Nilai di mobile mengirim satu request per asesmen
 (Tugas, UTS, atau UAS), bukan pasangan UTS + UAS.
@@ -276,9 +298,10 @@ Satu baris nilai = satu asesmen. Halaman Input Nilai di mobile mengirim satu req
 Semua endpoint menerima `student_id` opsional (untuk wali dengan lebih dari satu anak).
 Tanpa itu, dipakai anak pertama yang tertaut.
 
-### GET /parent/student-status — **Ubah**
+### GET /parent/student-status — **Ada**
 
-Query opsional: `date`. Setiap item `schedules_today` ditambah:
+Query opsional: `date`. Setiap item `schedules_today` memuat (`teacher_status` memakai enum
+status kehadiran guru; `substitute_teacher` terisi bila `Digantikan`; `exception` masih selalu `null`):
 
 ```json
 {
@@ -325,13 +348,27 @@ Jadwal mingguan kelas anak: `data` = daftar per hari, tiap jadwal berisi `subjec
 
 ---
 
-## 5. Notifikasi (`role:teacher`, `role:parent`) — **Baru**
+## 5. Notifikasi (`role:teacher`, `role:parent`) — **Ada**
 
 | Metode | Path | Keterangan |
-|---|---|---|
-| GET | `/notifications` | Query `page`. Urut terbaru. |
-| POST | `/notifications/{id}/read` | Tandai sudah dibaca. |
-| POST | `/notifications/read-all` | |
+| --- | --- | --- |
+| GET | `/notifications` | Query `page` (20 per halaman). Urut terbaru. |
+| POST | `/notifications/{id}/read` | Tandai sudah dibaca. Notifikasi milik orang lain: 404. |
+| POST | `/notifications/read-all` | - |
+
+Respons `GET /notifications`:
+
+```json
+{
+  "status": "success",
+  "data": {
+    "items": [ "...item..." ],
+    "meta": { "current_page": 1, "last_page": 3, "total": 47, "unread_count": 5 }
+  }
+}
+```
+
+Kedua `POST` mengembalikan `data` = `{ "unread_count": 4 }` untuk badge lonceng.
 
 Item:
 
@@ -347,8 +384,24 @@ Item:
 }
 ```
 
-Jenis awal: `teacher_substituted`, `schedule_exception`, `student_absent`, `substitute_assigned` (untuk guru pengganti).
-Push notification (FCM) menyusul; aplikasi mengambil daftar ini saat dibuka dan saat ditarik untuk refresh.
+Jenis yang sudah dikirim server:
+
+| `type` | Penerima | Pemicu |
+| --- | --- | --- |
+| `student_attendance` | Wali | Presensi anak tercatat `Hadir`/`Sakit`/`Izin` (scan wajah atau manual) |
+| `student_absent` | Wali | Presensi anak tercatat `Alpa` |
+| `grade_posted` | Wali | Guru menginput nilai baru |
+| `grade_updated` | Wali | Guru mengubah angka nilai (bukan hanya catatan/judul) |
+| `schedule_changed` | Guru | Admin menambah, mengubah, menghapus, atau memindahkan jadwalnya |
+| `homeroom_assigned` | Guru | Admin menetapkan guru sebagai wali kelas |
+| `substitute_assigned` | Guru pengganti | Admin menunjuk guru ini sebagai pengganti |
+| `teacher_substituted` | Wali (kelas itu) | Admin menunjuk pengganti untuk pelajaran anak |
+
+Presensi manual hanya memicu notifikasi bila statusnya berubah. `schedule_exception` menyusul
+bersama fitur pengecualian jadwal. Aplikasi menampilkan jenis yang belum dikenal sebagai info umum.
+
+Push notification (FCM) menyusul; aplikasi mengambil daftar ini saat dibuka, saat dashboard
+tampil, dan saat ditarik untuk refresh.
 
 ---
 
@@ -388,11 +441,11 @@ Menghapus data wajah siswa. 200.
 
 ---
 
-## 7. Proses di server — **Baru**
+## 7. Proses di server — **Ada**
 
 | Perintah | Jadwal | Tugas |
-|---|---|---|
-| `attendance:close-sessions` | tiap 5 menit | Jadwal yang sudah lewat jam selesai hari ini: siswa tanpa catatan dicatat `Alpa` dengan metode `auto_close`. Jadwal dengan pengecualian dilewati. Wali menerima notifikasi `student_absent`. |
+| --- | --- | --- |
+| `attendance:close-sessions` | tiap 5 menit, plus 00:10 untuk hari kemarin (`--date=yesterday`) | Jadwal yang sudah lewat jam selesai: siswa aktif tanpa catatan dicatat `Alpa`, metode `auto_close`, `check_in_time` = jam selesai pelajaran. **Hanya pelajaran yang berjalan**: guru sudah konfirmasi mulai mengajar, atau sudah ada minimal satu siswa diabsen. Wali menerima `student_absent`. Guru tetap bisa mengoreksi lewat presensi manual sampai akhir hari. Aman dijalankan berulang. |
 
 Saat development: jalankan `php artisan schedule:work` di samping `php artisan serve`.
 
@@ -405,6 +458,9 @@ pengecualian jadwal (jam kosong/libur), dan status pendaftaran wajah tiap siswa.
 
 ## 9. Belum diputuskan
 
-- **Panjang embedding** (128 atau 192) dan nilai `model_version` final: ditentukan dari hasil prototipe pengenalan wajah.
 - **Unggah foto bukti presensi** (`captured_photo`): perlu endpoint unggah terpisah, atau tidak disimpan sama sekali demi privasi.
-- **Batas kecocokan wajah** (`confidence_score` minimal untuk dianggap cocok): ditentukan dari prototipe.
+
+### Sudah diputuskan (prototipe pengenalan wajah, 2026-11-27)
+
+- **Panjang embedding:** 192 angka per sampel (MobileFaceNet). Nilai `model_version`: `mobilefacenet-v1`. Server menolak (422) panjang atau versi lain; nilainya ada di `config/face.php`.
+- **Batas kecocokan wajah:** cosine similarity **0,75**. Diukur di HP Android dengan 4 orang: skor orang yang sama terendah 0,794, orang berbeda tertinggi 0,715. Perlu diuji ulang dengan kamera belakang dan lebih banyak siswa.
