@@ -29,7 +29,9 @@ class NotificationService
 
         [$type, $title, $body] = match ($attendance->status) {
             'Hadir' => ['student_attendance', 'Kehadiran Siswa', "{$student->full_name} hadir pada {$subject} pukul {$time} WIB."],
-            'Alpa' => ['student_absent', 'Siswa Tidak Hadir', "{$student->full_name} tercatat Alpa (tanpa keterangan) pada {$subject}."],
+            'Alpa' => ['student_absent', 'Siswa Tidak Hadir', $attendance->method === 'auto_close'
+                ? "{$student->full_name} tercatat Alpa pada {$subject} karena belum diabsen sampai pelajaran selesai (otomatis). Hubungi guru bila ada kekeliruan."
+                : "{$student->full_name} tercatat Alpa (tanpa keterangan) pada {$subject}."],
             default => ['student_attendance', 'Kehadiran Siswa', "{$student->full_name} tercatat {$attendance->status} pada {$subject}."],
         };
 

@@ -441,11 +441,11 @@ Menghapus data wajah siswa. 200.
 
 ---
 
-## 7. Proses di server — **Baru**
+## 7. Proses di server — **Ada**
 
 | Perintah | Jadwal | Tugas |
 | --- | --- | --- |
-  | `attendance:close-sessions` | tiap 5 menit | Jadwal yang sudah lewat jam selesai hari ini: siswa tanpa catatan dicatat `Alpa` dengan metode `auto_close`. Jadwal dengan pengecualian dilewati. Wali menerima notifikasi `student_absent`. |
+| `attendance:close-sessions` | tiap 5 menit, plus 00:10 untuk hari kemarin (`--date=yesterday`) | Jadwal yang sudah lewat jam selesai: siswa aktif tanpa catatan dicatat `Alpa`, metode `auto_close`, `check_in_time` = jam selesai pelajaran. **Hanya pelajaran yang berjalan**: guru sudah konfirmasi mulai mengajar, atau sudah ada minimal satu siswa diabsen. Wali menerima `student_absent`. Guru tetap bisa mengoreksi lewat presensi manual sampai akhir hari. Aman dijalankan berulang. |
 
 Saat development: jalankan `php artisan schedule:work` di samping `php artisan serve`.
 
