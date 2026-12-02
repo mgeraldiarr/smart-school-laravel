@@ -29,6 +29,7 @@
             <x-admin.nav-link :href="route('admin.schedules.index')" icon="calendar" :active="request()->routeIs('admin.schedules.*')">Jadwal</x-admin.nav-link>
             <x-admin.nav-link :href="route('admin.subjects.index')" icon="book" :active="request()->routeIs('admin.subjects.*')">Mata pelajaran</x-admin.nav-link>
             <x-admin.nav-link :href="route('admin.substitutions.index')" icon="alert" :active="request()->routeIs('admin.substitutions.*')">Guru berhalangan</x-admin.nav-link>
+            <x-admin.nav-link :href="route('admin.schedule-exceptions.index')" icon="calendar" :active="request()->routeIs('admin.schedule-exceptions.*')">Libur &amp; jam kosong</x-admin.nav-link>
             <x-admin.nav-link :href="route('admin.grades.index')" icon="grades" :active="request()->routeIs('admin.grades.*')">Nilai</x-admin.nav-link>
             <x-admin.nav-link :href="route('admin.import.create', 'siswa')" icon="upload" :active="request()->routeIs('admin.import.*')">Impor Excel</x-admin.nav-link>
         </nav>

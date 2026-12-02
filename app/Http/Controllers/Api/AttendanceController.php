@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\Schedule;
+use App\Models\ScheduleException;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\TeacherAttendance;
@@ -52,6 +53,7 @@ class AttendanceController extends Controller
             );
         }
 
+        app(LessonAccess::class)->ensureHeld($schedule, $today);
         $this->ensureStudentInClass($student, $schedule);
 
         if (! $student->isFaceEnrolled() || $student->face_model_version !== config('face.model_version')) {
@@ -158,6 +160,9 @@ class AttendanceController extends Controller
         $now = Carbon::now();
         $isToday = $date === $now->toDateString();
         $teacherRecord = TeacherAttendance::where('schedule_id', $schedule->id)->where('date', $date)->first();
+        // Pelajaran yang ditiadakan (libur/jam kosong) hanya bisa dilihat.
+        $exception = ScheduleException::for($schedule, $date);
+        $held = $isToday && ! $exception;
 
         return [
             'schedule' => [
@@ -169,10 +174,11 @@ class AttendanceController extends Controller
                 'date' => $date,
                 // Scan wajah hanya selama jam pelajaran; koreksi manual sampai akhir hari.
                 // Tanggal lampau hanya bisa dilihat.
-                'scan_open' => $isToday && SchoolDay::isDuringLesson($schedule, $now),
-                'manual_open' => $isToday && SchoolDay::isScheduledOn($schedule, $now),
+                'scan_open' => $held && SchoolDay::isDuringLesson($schedule, $now),
+                'manual_open' => $held && SchoolDay::isScheduledOn($schedule, $now),
                 'teacher_attendance_status' => $teacherRecord->status ?? TeacherAttendance::NOT_CONFIRMED,
                 'confirmed_at' => $teacherRecord?->confirmed_at,
+                'exception' => $exception?->toApi(),
             ],
             'summary' => self::summaryOf($sessionList->pluck('status'), $students->count()),
             'students' => $sessionList->values(),
@@ -220,6 +226,7 @@ class AttendanceController extends Controller
             $this->fail("Jadwal ini berlangsung hari {$schedule->day_of_week}, bukan hari ini.", 422);
         }
 
+        app(LessonAccess::class)->ensureHeld($schedule, $today);
         $this->ensureStudentInClass($student, $schedule);
 
         // Jam masuk asli tetap dipertahankan saat guru hanya mengoreksi status.
@@ -270,6 +277,7 @@ class AttendanceController extends Controller
             $this->fail("Jadwal ini berlangsung hari {$schedule->day_of_week}, bukan hari ini.", 422);
         }
         $today = $now->toDateString();
+        app(LessonAccess::class)->ensureHeld($schedule, $today);
         $modelVersion = config('face.model_version');
 
         $students = Student::where('class_id', $schedule->class_id)
@@ -367,12 +375,13 @@ class AttendanceController extends Controller
         $dayAttendances = $date
             ? Attendance::where('date', $date)->whereIn('schedule_id', $schedules->pluck('id'))->get()->groupBy('schedule_id')
             : collect();
+        $exceptionOf = $date ? ScheduleException::lookup($date) : null;
         $classSizes = $date
             ? Student::where('is_active', true)->whereIn('class_id', $schedules->pluck('class_id'))
                 ->selectRaw('class_id, count(*) as total')->groupBy('class_id')->pluck('total', 'class_id')
             : collect();
 
-        $data = $schedules->sortBy('start_time')->values()->map(function (Schedule $sch) use ($teacher, $date, $records, $dayAttendances, $classSizes) {
+        $data = $schedules->sortBy('start_time')->values()->map(function (Schedule $sch) use ($teacher, $date, $records, $dayAttendances, $classSizes, $exceptionOf) {
             $row = [
                 'id' => $sch->id,
                 'class_id' => $sch->class_id,
@@ -396,7 +405,7 @@ class AttendanceController extends Controller
                 'substitute_teacher_name' => $record?->isSubstituted() ? $record->substitute?->full_name : null,
                 'teacher_attendance_status' => $record->status ?? TeacherAttendance::NOT_CONFIRMED,
                 'confirmed_at' => $record?->confirmed_at,
-                'exception' => null,
+                'exception' => $exceptionOf($sch)?->toApi(),
                 'attendance_summary' => self::summaryOf(
                     $dayAttendances->get($sch->id, collect())->pluck('status'),
                     (int) $classSizes->get($sch->class_id, 0),

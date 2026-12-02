@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\GradeController;
 use App\Http\Controllers\Admin\ImportController;
 use App\Http\Controllers\Admin\ScheduleController;
+use App\Http\Controllers\Admin\ScheduleExceptionController;
 use App\Http\Controllers\Admin\SchoolClassController;
 use App\Http\Controllers\Admin\SearchController;
 use App\Http\Controllers\Admin\StudentController;
@@ -35,6 +36,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::resource('schedules', ScheduleController::class)->except('show');
         Route::resource('subjects', SubjectController::class)->except('show');
         Route::resource('substitutions', SubstitutionController::class)->only(['index', 'edit', 'update']);
+        Route::resource('schedule-exceptions', ScheduleExceptionController::class)->only(['index', 'create', 'store', 'destroy']);
 
         Route::prefix('import/{type}')->whereIn('type', array_keys(ImportController::IMPORTS))->group(function () {
             Route::get('/', [ImportController::class, 'create'])->name('import.create');

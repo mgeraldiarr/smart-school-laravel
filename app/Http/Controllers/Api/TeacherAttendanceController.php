@@ -38,6 +38,7 @@ class TeacherAttendanceController extends Controller
         if (! SchoolDay::isScheduledOn($schedule, $now)) {
             $this->fail("Jadwal ini berlangsung hari {$schedule->day_of_week}, bukan hari ini.", 422);
         }
+        $this->access->ensureHeld($schedule, $today);
 
         $opensAt = Carbon::parse($today.' '.$schedule->start_time, $now->getTimezone())->subMinutes(self::EARLY_MINUTES);
         $closesAt = Carbon::parse($today.' '.$schedule->end_time, $now->getTimezone());
@@ -103,6 +104,7 @@ class TeacherAttendanceController extends Controller
         if (! SchoolDay::isScheduledOn($schedule, $date)) {
             $this->fail("Jadwal ini berlangsung hari {$schedule->day_of_week}, bukan pada tanggal tersebut.", 422);
         }
+        $this->access->ensureHeld($schedule, $validated['date']);
 
         $record = TeacherAttendance::firstOrNew(
             ['schedule_id' => $schedule->id, 'date' => $validated['date']],

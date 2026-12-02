@@ -190,8 +190,7 @@ status hari itu:
 - `is_substitute`: `true` bila jadwal ini milik guru lain dan guru yang login ditunjuk sebagai pengganti.
 - `substitute_teacher_name`: untuk guru pemilik, nama pengganti bila jadwal ini `Digantikan`. Guru pemilik tidak bisa lagi memulai, membuka sesi, scan, atau presensi manual untuk tanggal itu (403).
 - `confirmed_at`: jam konfirmasi mulai mengajar (`HH:mm:ss`), `null` bila belum. Pengganti yang sudah mulai tetap berstatus `Digantikan`.
-- `exception` selalu `null` sampai fitur pengecualian jadwal dibuat.
-- `exception`: `null` atau `{ "type": "jam_kosong" | "libur", "note": "Rapat guru" }`. Jadwal dengan pengecualian tidak bisa dimulai dan tidak menghasilkan Alpa.
+- `exception`: `null` atau `{ "type": "jam_kosong" | "libur", "note": "Rapat guru" }`. Pelajaran dengan pengecualian ditiadakan: tidak bisa dimulai, dilaporkan berhalangan, di-scan, atau diabsen manual (422), dan tidak menghasilkan Alpa. Diatur admin di menu web **Libur & jam kosong**.
 
 Tanpa `date`, respons sama seperti sekarang (field tambahan boleh `null`).
 
@@ -220,7 +219,7 @@ Mencatat kehadiran guru dan membuka sesi presensi siswa.
 
 - 201: status kehadiran guru untuk jadwal & tanggal itu menjadi `Berhalangan`. Laporan muncul di menu web **Guru berhalangan**; setelah admin menunjuk pengganti, statusnya menjadi `Digantikan`, pengganti menerima `substitute_assigned`, dan wali murid kelas itu menerima `teacher_substituted`.
 - 409: pengganti sudah ditunjuk.
-- 422: tanggal/jam pelajaran sudah lewat, tanggal bukan hari jadwal itu, atau sesi sudah dimulai.
+- 422: tanggal/jam pelajaran sudah lewat, tanggal bukan hari jadwal itu, sesi sudah dimulai, atau pelajaran ditiadakan (libur/jam kosong).
 
 ### GET /teacher/attendance/session — **Ada**
 
@@ -233,6 +232,7 @@ Tambahan di `schedule`:
 | --- | --- |
 | `scan_open` | `true` hanya selama jam pelajaran hari ini |
 | `manual_open` | `true` sepanjang hari jadwal itu (koreksi sampai akhir hari); `false` untuk tanggal lampau (hanya dilihat) |
+| `exception` | `null`, atau `{ "type", "note" }` bila pelajaran ditiadakan; `scan_open` dan `manual_open` lalu `false` |
 | `teacher_attendance_status` | Status kehadiran guru (`Belum_Konfirmasi` bila belum ada) |
 | `confirmed_at` | Jam konfirmasi mulai mengajar, atau `null` |
 
@@ -305,8 +305,8 @@ pada hari jadwal itu (selain itu 422).
 
 - 201: tercatat `Hadir`.
 - 409: sudah tercatat; `data` = `{ "student_name", "status", "check_in_time" }`.
-- 422: di luar jam pelajaran, siswa bukan anggota kelas jadwal ini, wajah siswa belum
-  didaftarkan, atau `confidence_score` di bawah `threshold`.
+- 422: di luar jam pelajaran, pelajaran ditiadakan (libur/jam kosong), siswa bukan anggota kelas
+  jadwal ini, wajah siswa belum didaftarkan, atau `confidence_score` di bawah `threshold`.
 
 `confidence_score` **wajib**: kemiripan hasil pencocokan di HP (0–1). `captured_photo` dibiarkan
 `null` sampai ada endpoint unggah foto.
@@ -346,10 +346,11 @@ Tanpa itu, dipakai anak pertama yang tertaut.
 ### GET /parent/student-status — **Ada**
 
 `date_info.live_status`: `Hadir di Sekolah`, `Sakit`, `Izin`, `Tidak Hadir (Alpa)`, `Belum Hadir`,
-`Pelajaran belum dimulai` (hari ini, sebelum pelajaran pertama), atau `Tidak ada pelajaran`.
+`Pelajaran belum dimulai` (hari ini, sebelum pelajaran pertama yang tidak ditiadakan), `Libur` (semua
+pelajaran hari itu ditiadakan, minimal satu karena libur), atau `Tidak ada pelajaran`.
 
 Query opsional: `date`. Setiap item `schedules_today` memuat (`teacher_status` memakai enum
-status kehadiran guru; `substitute_teacher` terisi bila `Digantikan`; `exception` masih selalu `null`):
+status kehadiran guru; `substitute_teacher` terisi bila `Digantikan`; `exception` sama seperti di `GET /teacher/schedules`):
 
 ```json
 {
@@ -444,9 +445,10 @@ Jenis yang sudah dikirim server:
 | `homeroom_assigned` | Guru | Admin menetapkan guru sebagai wali kelas |
 | `substitute_assigned` | Guru pengganti | Admin menunjuk guru ini sebagai pengganti |
 | `teacher_substituted` | Wali (kelas itu) | Admin menunjuk pengganti untuk pelajaran anak |
+| `schedule_exception` | Guru & wali terdampak | Admin menetapkan atau membatalkan libur/jam kosong. `data`: `exception_id`, `type`, `start_date`, `end_date`, `schedule_id` |
 
-Presensi manual hanya memicu notifikasi bila statusnya berubah. `schedule_exception` menyusul
-bersama fitur pengecualian jadwal. Aplikasi menampilkan jenis yang belum dikenal sebagai info umum.
+Presensi manual hanya memicu notifikasi bila statusnya berubah. Aplikasi menampilkan jenis yang belum
+dikenal sebagai info umum.
 
 Push notification (FCM) menyusul; aplikasi mengambil daftar ini saat dibuka, saat dashboard
 tampil, dan saat ditarik untuk refresh.
@@ -493,7 +495,7 @@ Menghapus data wajah siswa. 200.
 
 | Perintah | Jadwal | Tugas |
 | --- | --- | --- |
-| `attendance:close-sessions` | tiap 5 menit, plus 00:10 untuk hari kemarin (`--date=yesterday`) | Jadwal yang sudah lewat jam selesai: siswa aktif tanpa catatan dicatat `Alpa`, metode `auto_close`, `check_in_time` = jam selesai pelajaran. **Hanya pelajaran yang berjalan**: guru sudah konfirmasi mulai mengajar, atau sudah ada minimal satu siswa diabsen. Wali menerima `student_absent`. Guru tetap bisa mengoreksi lewat presensi manual sampai akhir hari. Aman dijalankan berulang. |
+| `attendance:close-sessions` | tiap 5 menit, plus 00:10 untuk hari kemarin (`--date=yesterday`) | Jadwal yang sudah lewat jam selesai: siswa aktif tanpa catatan dicatat `Alpa`, metode `auto_close`, `check_in_time` = jam selesai pelajaran. Pelajaran yang ditiadakan (libur/jam kosong) dilewati. **Hanya pelajaran yang berjalan**: guru sudah konfirmasi mulai mengajar, atau sudah ada minimal satu siswa diabsen. Wali menerima `student_absent`. Guru tetap bisa mengoreksi lewat presensi manual sampai akhir hari. Aman dijalankan berulang. |
 
 Saat development: jalankan `php artisan schedule:work` di samping `php artisan serve`.
 
