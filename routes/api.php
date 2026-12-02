@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ParentMonitoringController;
 use App\Http\Controllers\Api\GradeController;
 use App\Http\Controllers\Api\AttendanceController;
+use App\Http\Controllers\Api\AttendanceHistoryController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\TeacherAttendanceController;
 
@@ -51,6 +52,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/teacher/attendance/manual', [AttendanceController::class, 'manualAttendance']);
         Route::post('/teacher/attendance/start', [TeacherAttendanceController::class, 'start']);
         Route::post('/teacher/attendance/unavailable', [TeacherAttendanceController::class, 'unavailable']);
+        Route::get('/teacher/attendance/history', [AttendanceHistoryController::class, 'index']);
         Route::get('/teacher/attendance/face-embeddings', [AttendanceController::class, 'faceEmbeddings']);
 
         // modul nilai akademik siswa (guru)
