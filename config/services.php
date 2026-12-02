@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    // Push notification (FCM HTTP v1). Isi path ke file JSON service account dari
+    // Firebase Console > Project settings > Service accounts. Kosong = push dimatikan.
+    'fcm' => [
+        'credentials' => env('FIREBASE_CREDENTIALS'),
+    ],
+
 ];

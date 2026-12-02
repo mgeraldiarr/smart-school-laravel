@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AdminFaceController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\DeviceTokenController;
 use App\Http\Controllers\Api\ParentMonitoringController;
 use App\Http\Controllers\Api\ProfilePhotoController;
 use App\Http\Controllers\Api\GradeController;
@@ -48,6 +49,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/change-password', [AuthController::class, 'changePassword']);
         Route::post('/profile-photo', [ProfilePhotoController::class, 'store']);
         Route::delete('/profile-photo', [ProfilePhotoController::class, 'destroy']);
+        Route::post('/device-token', [DeviceTokenController::class, 'store']);
+        Route::delete('/device-token', [DeviceTokenController::class, 'destroy']);
     });
 
     // Khusus guru. Setiap controller juga memastikan guru hanya mengakses

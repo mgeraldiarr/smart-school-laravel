@@ -16,8 +16,8 @@ use Carbon\Carbon;
 
 /**
  * Membuat notifikasi di aplikasi saat ada kejadian nyata. Jenis (`type`) yang
- * dipakai tercantum di kontrak API §5. Push (FCM) belum ada: aplikasi mengambil
- * daftar ini saat dibuka atau ditarik refresh.
+ * dipakai tercantum di kontrak API §5. Setiap notifikasi juga dikirim sebagai push
+ * (FCM) ke HP penerima bila FIREBASE_CREDENTIALS diatur (lihat PushService).
  */
 class NotificationService
 {
@@ -199,6 +199,12 @@ class NotificationService
             return;
         }
 
-        UserNotification::create(compact('type', 'title', 'body', 'data') + ['user_id' => $userId]);
+        $notification = UserNotification::create(compact('type', 'title', 'body', 'data') + ['user_id' => $userId]);
+
+        // Push ke HP dikirim setelah respons selesai, supaya presensi/nilai tidak menunggu FCM.
+        $push = app(PushService::class);
+        if ($push->enabled()) {
+            dispatch(fn () => $push->send($notification))->afterResponse();
+        }
     }
 }

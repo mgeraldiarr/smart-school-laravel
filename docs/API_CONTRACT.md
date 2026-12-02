@@ -465,8 +465,19 @@ Jenis yang sudah dikirim server:
 Presensi manual hanya memicu notifikasi bila statusnya berubah. Aplikasi menampilkan jenis yang belum
 dikenal sebagai info umum.
 
-Push notification (FCM) menyusul; aplikasi mengambil daftar ini saat dibuka, saat dashboard
-tampil, dan saat ditarik untuk refresh.
+Aplikasi tetap mengambil daftar ini saat dibuka, saat dashboard tampil, dan saat ditarik untuk refresh.
+
+### Push notification (FCM) — **Baru**
+
+| Metode | Path | Keterangan |
+| --- | --- | --- |
+| POST | `/auth/device-token` | `token` (token FCM), `platform?` (`android`/`ios`/`web`). Dipanggil setelah login dan saat token berganti. Token yang sama berpindah ke akun yang terakhir login. |
+| DELETE | `/auth/device-token` | `token`. Dipanggil sebelum logout agar HP itu berhenti menerima push akun tersebut. |
+
+Setiap item notifikasi di atas juga dikirim sebagai push ke semua HP penerima: `notification` =
+`title` & `body`, `data` = isi `data` item (semua nilai string) ditambah `notification_id` dan `type`.
+Android: `priority: high`, `channel_id: smart_school`. Token yang ditolak FCM (`UNREGISTERED`) dihapus.
+Server tanpa `FIREBASE_CREDENTIALS` tidak mengirim push; endpoint lain tetap berjalan.
 
 ---
 
