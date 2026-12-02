@@ -313,7 +313,7 @@ pada hari jadwal itu (selain itu 422).
 ### POST /attendance/face-scan — **Ubah**
 
 ```json
-{ "student_id": 21, "schedule_id": 12, "confidence_score": 0.91, "captured_photo": null }
+{ "student_id": 21, "schedule_id": 12, "confidence_score": 0.91 }
 ```
 
 - 201: tercatat `Hadir`.
@@ -321,8 +321,8 @@ pada hari jadwal itu (selain itu 422).
 - 422: di luar jam pelajaran, pelajaran ditiadakan (libur/jam kosong), siswa bukan anggota kelas
   jadwal ini, wajah siswa belum didaftarkan, atau `confidence_score` di bawah `threshold`.
 
-`confidence_score` **wajib**: kemiripan hasil pencocokan di HP (0–1). `captured_photo` dibiarkan
-`null` sampai ada endpoint unggah foto.
+`confidence_score` **wajib**: kemiripan hasil pencocokan di HP (0–1). Foto wajah tidak dikirim dan
+tidak disimpan (lihat §9); field `captured_photo` dari klien lama diabaikan.
 
 ### POST /teacher/attendance/manual — **Ada**
 
@@ -523,7 +523,16 @@ pengecualian jadwal (jam kosong/libur), dan status pendaftaran wajah tiap siswa.
 
 ## 9. Belum diputuskan
 
-- **Unggah foto bukti presensi** (`captured_photo`): perlu endpoint unggah terpisah, atau tidak disimpan sama sekali demi privasi.
+Tidak ada.
+
+### Sudah diputuskan (foto bukti presensi, 2026-12-03)
+
+- **Foto wajah saat scan tidak disimpan.** Scan dilakukan guru di kelas, jadi guru menjadi saksi dan
+  foto tidak diperlukan sebagai bukti. Menyimpan foto wajah anak menambah risiko data pribadi (UU PDP:
+  data biometrik dan data anak). Bukti presensi = catatan sistem (guru, jam, `confidence_score`).
+  Kolom `attendances.captured_photo_url` dihapus; field `captured_photo` di request diabaikan.
+- **Kebijakan data wajah (embedding pendaftaran):** perlu persetujuan orang tua/wali sebelum wajah anak
+  didaftarkan; embedding dihapus saat siswa lulus/keluar; siswa tanpa pendaftaran wajah tetap diabsen manual.
 
 ### Sudah diputuskan (prototipe pengenalan wajah, 2026-11-27)
 

@@ -23,7 +23,6 @@ class Attendance extends Model
         'status',
         'method',
         'input_by_teacher_id',
-        'captured_photo_url',
         'confidence_score',
     ];
     

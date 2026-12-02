@@ -101,18 +101,19 @@ class ApiSecurityTest extends AdminTestCase
 
     // ---------- Presensi wajah ----------
 
-    public function test_face_scan_during_lesson_records_attendance_with_photo(): void
+    public function test_face_scan_during_lesson_records_attendance_without_photo(): void
     {
         Sanctum::actingAs($this->teacher->user);
 
         $this->postJson('/api/attendance/face-scan', array_merge($this->scanPayload(), [
             'confidence_score' => 0.91,
+            // Klien lama yang masih mengirim foto: diabaikan, tidak disimpan.
             'captured_photo' => 'attendance/2026-11-23/ahmad.jpg',
         ]))->assertCreated()->assertJsonPath('data.status', 'Hadir');
 
         $attendance = Attendance::firstOrFail();
         $this->assertSame('2026-11-23', Carbon::parse($attendance->date)->toDateString());
-        $this->assertSame('attendance/2026-11-23/ahmad.jpg', $attendance->captured_photo_url);
+        $this->assertArrayNotHasKey('captured_photo_url', $attendance->getAttributes());
         $this->assertEqualsWithDelta(0.91, $attendance->confidence_score, 0.001);
         $this->assertSame($this->teacher->id, (int) $attendance->input_by_teacher_id);
     }
