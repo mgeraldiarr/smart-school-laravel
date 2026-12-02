@@ -142,6 +142,16 @@ class AuthController extends Controller
                 'birth_date' => $student->birth_date,
                 'is_active' => $student->is_active,
             ],
+            // Semua anak yang tertaut ke akun ini (wali bisa punya lebih dari satu anak).
+            // `student` di atas = anak yang NIS-nya dipakai masuk, jadi anak awal di aplikasi.
+            'children' => ($parent?->students()->with('schoolClass')->orderBy('full_name')->get() ?? collect([$student]))
+                ->map(fn (Student $child) => [
+                    'id' => $child->id,
+                    'nis' => $child->nis,
+                    'full_name' => $child->full_name,
+                    'class' => $child->schoolClass->name ?? '-',
+                    'is_active' => (bool) $child->is_active,
+                ])->values(),
         ];
     }
 

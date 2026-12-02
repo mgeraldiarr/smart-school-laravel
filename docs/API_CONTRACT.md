@@ -115,6 +115,8 @@ Isi selain `token` dan `user` mengikuti peran:
 
 - `teacher`: objek `teacher` seperti di atas.
 - `parent`: objek `parent` (`id`, `full_name`, `phone_number`) dan `student` (`id`, `nis`, `full_name`, `class`, `birth_date`, `is_active`), sama seperti `/auth/parent/login`.
+  Ditambah `children`: semua anak yang tertaut (`id`, `nis`, `full_name`, `class`, `is_active`), urut nama.
+  `student` = anak yang NIS-nya dipakai masuk (anak awal di aplikasi). Wali boleh masuk dengan NIS anak mana pun.
 - `admin`: objek `admin` (`id`, `username`, `email`).
 
 Aturan:
@@ -340,8 +342,10 @@ Satu baris nilai = satu asesmen. Halaman Input Nilai di mobile mengirim satu req
 
 ## 4. Wali murid (`role:parent`)
 
-Semua endpoint menerima `student_id` opsional (untuk wali dengan lebih dari satu anak).
-Tanpa itu, dipakai anak pertama yang tertaut.
+Semua endpoint menerima `student_id` opsional (untuk wali dengan lebih dari satu anak; daftar anak
+ada di `children` saat login). Tanpa itu, dipakai anak pertama yang tertaut. `student_id` milik siswa
+yang tidak tertaut ke akun ini: 404. Anak kedua ditautkan admin dengan mengisi email wali yang sama
+di data siswa.
 
 ### GET /parent/student-status — **Ada**
 
