@@ -105,7 +105,7 @@ Respons 200:
   "status": "success",
   "data": {
     "token": "1|abc...",
-    "user": { "id": 5, "email": "guru@sekolah.id", "role": "teacher", "must_change_password": true },
+    "user": { "id": 5, "email": "guru@sekolah.id", "role": "teacher", "must_change_password": true, "photo_url": null },
     "teacher": { "id": 1, "nuptk": "198501152010011002", "full_name": "Ahmad Hidayat, S.Pd.", "phone_number": null }
   }
 }
@@ -133,7 +133,7 @@ Masih berjalan sampai aplikasi pindah ke `/auth/login`. Respons sudah menyertaka
 
 ### GET /auth/me — **Ada**
 
-Respons `data`: `user` (`id`, `email`, `username`, `role`, `must_change_password`) dan
+Respons `data`: `user` (`id`, `email`, `username`, `role`, `must_change_password`, `photo_url`) dan
 `profile` (guru: data `teachers`; wali: data `school_parents` beserta `students[].school_class`).
 
 ### POST /auth/change-password — **Ada**
@@ -146,6 +146,17 @@ Respons `data`: `user` (`id`, `email`, `username`, `role`, `must_change_password
 - 422: kata sandi lama salah, atau sandi baru kurang dari 8 karakter / sama dengan yang lama.
 
 Aplikasi menampilkan layar wajib ganti sandi selama `user.must_change_password` bernilai `true`.
+
+### POST /auth/profile-photo, DELETE /auth/profile-photo — **Baru** (Foto Profil)
+
+Semua peran. `POST` multipart dengan field `photo` (JPG/PNG/WEBP, maks. 2 MB) menggantikan foto lama;
+`DELETE` menghapus foto. Keduanya mengembalikan `data` = `{ "photo_url": "https://…/api/profile-photos/<uuid>.jpg" }`
+(`null` setelah dihapus).
+
+- 422: bukan gambar, format lain, atau lebih dari 2 MB.
+- `photo_url` juga ada di `user` pada respons login dan `/auth/me`; `null` bila belum ada foto.
+- `GET /profile-photos/{uuid}.{ext}` menyajikan file **tanpa token** (nama acak, tidak bisa ditebak)
+  supaya bisa dipakai langsung oleh `Image.network`. Nama file berganti tiap unggah.
 
 ### POST /auth/logout, /auth/forgot-password, /auth/verify-otp, /auth/reset-password — **Ada**
 

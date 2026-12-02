@@ -102,6 +102,7 @@ class AuthController extends Controller
             'email' => $user->email,
             'role' => $user->role,
             'must_change_password' => $user->must_change_password,
+            'photo_url' => ProfilePhotoController::urlFor($user),
         ];
     }
 
@@ -274,6 +275,7 @@ class AuthController extends Controller
                     'username' => $user->username,
                     'role' => $user->role,
                     'must_change_password' => $user->must_change_password,
+                    'photo_url' => ProfilePhotoController::urlFor($user),
                 ],
                 'profile' => $profile,
             ]

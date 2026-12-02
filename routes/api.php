@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AdminFaceController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ParentMonitoringController;
+use App\Http\Controllers\Api\ProfilePhotoController;
 use App\Http\Controllers\Api\GradeController;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AttendanceHistoryController;
@@ -34,6 +35,10 @@ Route::prefix('auth')->group(function () {
 });
 
 // Protected Endpoints (Memerlukan Bearer Token Sanctum)
+// Foto profil tanpa token: nama file UUID acak, dipakai langsung oleh Image.network.
+Route::get('/profile-photos/{file}', [ProfilePhotoController::class, 'show'])
+    ->where('file', '[0-9a-f\-]{36}\.(jpg|png|webp)');
+
 Route::middleware('auth:sanctum')->group(function () {
 
     // autentikasi dan sesi (semua peran)
@@ -41,6 +46,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::post('/change-password', [AuthController::class, 'changePassword']);
+        Route::post('/profile-photo', [ProfilePhotoController::class, 'store']);
+        Route::delete('/profile-photo', [ProfilePhotoController::class, 'destroy']);
     });
 
     // Khusus guru. Setiap controller juga memastikan guru hanya mengakses

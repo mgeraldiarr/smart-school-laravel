@@ -27,6 +27,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'photo_path', // Dikirim sebagai `photo_url` lewat ProfilePhotoController::urlFor.
     ];
 
     protected function casts(): array
