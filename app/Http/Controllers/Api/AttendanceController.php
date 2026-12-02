@@ -151,8 +151,13 @@ class AttendanceController extends Controller
                 'status' => $record ? $record->status : Attendance::NOT_RECORDED,
                 'method' => $record ? $record->method : null,
                 'check_in_time' => $record ? Carbon::parse($record->check_in_time)->format('H:i') : null,
+                'face_enrolled' => $s->isFaceEnrolled() && $s->face_model_version === config('face.model_version'),
             ];
         });
+
+        $now = Carbon::now();
+        $isToday = $date === $now->toDateString();
+        $teacherRecord = TeacherAttendance::where('schedule_id', $schedule->id)->where('date', $date)->first();
 
         return [
             'schedule' => [
@@ -162,16 +167,30 @@ class AttendanceController extends Controller
                 'day' => $schedule->day_of_week,
                 'time' => "{$schedule->start_time} - {$schedule->end_time}",
                 'date' => $date,
+                // Scan wajah hanya selama jam pelajaran; koreksi manual sampai akhir hari.
+                // Tanggal lampau hanya bisa dilihat.
+                'scan_open' => $isToday && SchoolDay::isDuringLesson($schedule, $now),
+                'manual_open' => $isToday && SchoolDay::isScheduledOn($schedule, $now),
+                'teacher_attendance_status' => $teacherRecord->status ?? TeacherAttendance::NOT_CONFIRMED,
+                'confirmed_at' => $teacherRecord?->confirmed_at,
             ],
-            'summary' => [
-                'total_students' => $students->count(),
-                'hadir' => $sessionList->where('status', 'Hadir')->count(),
-                'sakit' => $sessionList->where('status', 'Sakit')->count(),
-                'izin' => $sessionList->where('status', 'Izin')->count(),
-                'alpa' => $sessionList->where('status', 'Alpa')->count(),
-                'belum_absen' => $sessionList->where('status', Attendance::NOT_RECORDED)->count(),
-            ],
+            'summary' => self::summaryOf($sessionList->pluck('status'), $students->count()),
             'students' => $sessionList->values(),
+        ];
+    }
+
+    /** Jumlah per status; siswa tanpa catatan dihitung `belum_absen`. */
+    private static function summaryOf(\Illuminate\Support\Collection $statuses, int $total): array
+    {
+        $count = fn (string $status) => $statuses->filter(fn ($s) => $s === $status)->count();
+
+        return [
+            'total_students' => $total,
+            'hadir' => $count('Hadir'),
+            'sakit' => $count('Sakit'),
+            'izin' => $count('Izin'),
+            'alpa' => $count('Alpa'),
+            'belum_absen' => $total - $count('Hadir') - $count('Sakit') - $count('Izin') - $count('Alpa'),
         ];
     }
 
@@ -344,7 +363,16 @@ class AttendanceController extends Controller
                 ->keyBy('schedule_id');
         }
 
-        $data = $schedules->sortBy('start_time')->values()->map(function (Schedule $sch) use ($teacher, $date, $records) {
+        // Ringkasan hadir per jadwal untuk kartu dashboard ("Selesai · 24/30 hadir").
+        $dayAttendances = $date
+            ? Attendance::where('date', $date)->whereIn('schedule_id', $schedules->pluck('id'))->get()->groupBy('schedule_id')
+            : collect();
+        $classSizes = $date
+            ? Student::where('is_active', true)->whereIn('class_id', $schedules->pluck('class_id'))
+                ->selectRaw('class_id, count(*) as total')->groupBy('class_id')->pluck('total', 'class_id')
+            : collect();
+
+        $data = $schedules->sortBy('start_time')->values()->map(function (Schedule $sch) use ($teacher, $date, $records, $dayAttendances, $classSizes) {
             $row = [
                 'id' => $sch->id,
                 'class_id' => $sch->class_id,
@@ -369,6 +397,10 @@ class AttendanceController extends Controller
                 'teacher_attendance_status' => $record->status ?? TeacherAttendance::NOT_CONFIRMED,
                 'confirmed_at' => $record?->confirmed_at,
                 'exception' => null,
+                'attendance_summary' => self::summaryOf(
+                    $dayAttendances->get($sch->id, collect())->pluck('status'),
+                    (int) $classSizes->get($sch->class_id, 0),
+                ),
             ];
         });
 

@@ -217,6 +217,13 @@ class ParentMonitoringController extends Controller
             $overallStatus = 'Izin';
         } elseif ($attendances->contains('status', 'Alpa')) {
             $overallStatus = 'Tidak Hadir (Alpa)';
+        } elseif ($schedules->isEmpty()) {
+            $overallStatus = 'Tidak ada pelajaran';
+        } elseif ($date === Carbon::today()->toDateString()
+            && Carbon::now()->format('H:i:s') < $schedules->min('start_time')) {
+            // Belum ada catatan karena pelajaran pertama memang belum mulai,
+            // bukan karena anak tidak hadir.
+            $overallStatus = 'Pelajaran belum dimulai';
         }
 
         return response()->json([
