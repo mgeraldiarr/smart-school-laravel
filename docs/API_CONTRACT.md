@@ -238,6 +238,35 @@ Tambahan di `schedule`:
 
 Tambahan di tiap `students[]`: `face_enrolled` (wajah sudah didaftarkan dengan model yang sama).
 
+### GET /teacher/attendance/history — **Ada** (Riwayat Presensi)
+
+Query opsional: `schedule_id`, `page` (20 per halaman). Pertemuan = pasangan jadwal + tanggal
+yang sudah berjalan (ada presensi siswa, atau guru sudah konfirmasi mulai mengajar), sampai hari
+ini, terbaru dulu. Termasuk pertemuan yang diajar guru ini sebagai pengganti.
+
+```json
+{
+  "status": "success",
+  "data": {
+    "items": [
+      {
+        "schedule_id": 12, "date": "2026-11-23", "day": "Senin",
+        "subject_name": "Matematika", "class_name": "8-A", "class_id": 3, "subject_id": 2,
+        "start_time": "07:00", "end_time": "08:00",
+        "is_substitute": false, "original_teacher_name": null, "substitute_teacher_name": null,
+        "teacher_attendance_status": "Hadir",
+        "can_open": true,
+        "summary": { "total_students": 30, "hadir": 24, "sakit": 1, "izin": 0, "alpa": 5, "belum_absen": 0 }
+      }
+    ],
+    "meta": { "current_page": 1, "last_page": 3, "total": 47 }
+  }
+}
+```
+
+- `can_open`: `false` untuk guru pemilik bila pertemuan itu diajar pengganti (detailnya 403).
+- Detail pertemuan: `GET /teacher/attendance/session?schedule_id=&date=`. Tanggal lampau hanya bisa dilihat (`manual_open: false`).
+
 ### GET /teacher/attendance/face-embeddings — **Ada**
 
 Data wajah siswa untuk dicocokkan di HP. Query: `schedule_id`. Hanya guru pengampu, dan hanya

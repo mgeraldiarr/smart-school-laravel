@@ -180,7 +180,7 @@ class AttendanceController extends Controller
     }
 
     /** Jumlah per status; siswa tanpa catatan dihitung `belum_absen`. */
-    private static function summaryOf(\Illuminate\Support\Collection $statuses, int $total): array
+    public static function summaryOf(\Illuminate\Support\Collection $statuses, int $total): array
     {
         $count = fn (string $status) => $statuses->filter(fn ($s) => $s === $status)->count();
 
