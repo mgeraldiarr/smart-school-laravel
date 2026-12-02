@@ -176,11 +176,16 @@ status hari itu:
       "substitute_teacher_name": null,
       "teacher_attendance_status": "Belum_Konfirmasi",
       "confirmed_at": null,
-      "exception": null
+      "exception": null,
+      "attendance_summary": {
+        "total_students": 30, "hadir": 24, "sakit": 1, "izin": 0, "alpa": 0, "belum_absen": 5
+      }
     }
   ]
 }
 ```
+
+- `attendance_summary`: ringkasan presensi siswa jadwal itu pada tanggal tersebut, untuk kartu dashboard ("24/30 sudah diabsen").
 
 - `is_substitute`: `true` bila jadwal ini milik guru lain dan guru yang login ditunjuk sebagai pengganti.
 - `substitute_teacher_name`: untuk guru pemilik, nama pengganti bila jadwal ini `Digantikan`. Guru pemilik tidak bisa lagi memulai, membuka sesi, scan, atau presensi manual untuk tanggal itu (403).
@@ -220,7 +225,18 @@ Mencatat kehadiran guru dan membuka sesi presensi siswa.
 ### GET /teacher/attendance/session — **Ada**
 
 Query: `schedule_id`, `date` (opsional). Status siswa memakai enum resmi, termasuk `Belum_Absen`.
-Pengganti yang ditunjuk juga boleh membuka sesi ini (**Ubah**).
+Pengganti yang ditunjuk juga boleh membuka sesi ini. Dipakai layar **Sesi Kelas** di mobile.
+
+Tambahan di `schedule`:
+
+| Field | Arti |
+| --- | --- |
+| `scan_open` | `true` hanya selama jam pelajaran hari ini |
+| `manual_open` | `true` sepanjang hari jadwal itu (koreksi sampai akhir hari); `false` untuk tanggal lampau (hanya dilihat) |
+| `teacher_attendance_status` | Status kehadiran guru (`Belum_Konfirmasi` bila belum ada) |
+| `confirmed_at` | Jam konfirmasi mulai mengajar, atau `null` |
+
+Tambahan di tiap `students[]`: `face_enrolled` (wajah sudah didaftarkan dengan model yang sama).
 
 ### GET /teacher/attendance/face-embeddings — **Ada**
 
@@ -299,6 +315,9 @@ Semua endpoint menerima `student_id` opsional (untuk wali dengan lebih dari satu
 Tanpa itu, dipakai anak pertama yang tertaut.
 
 ### GET /parent/student-status — **Ada**
+
+`date_info.live_status`: `Hadir di Sekolah`, `Sakit`, `Izin`, `Tidak Hadir (Alpa)`, `Belum Hadir`,
+`Pelajaran belum dimulai` (hari ini, sebelum pelajaran pertama), atau `Tidak ada pelajaran`.
 
 Query opsional: `date`. Setiap item `schedules_today` memuat (`teacher_status` memakai enum
 status kehadiran guru; `substitute_teacher` terisi bila `Digantikan`; `exception` masih selalu `null`):
