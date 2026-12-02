@@ -29,7 +29,7 @@ class AttendanceController extends Controller
             'schedule_id' => 'required|exists:schedules,id',
             // Skor kemiripan dari pencocokan di HP; di bawah batas berarti bukan orang yang sama.
             'confidence_score' => 'required|numeric|between:0,1',
-            'captured_photo' => 'nullable|string|max:2048',
+            // Foto wajah saat scan sengaja tidak diterima/disimpan (keputusan tim, kontrak API §9).
         ]);
 
         $threshold = (float) config('face.threshold');
@@ -89,7 +89,6 @@ class AttendanceController extends Controller
             'method' => 'face_scan',
             'input_by_teacher_id' => $teacher->id,
             'confidence_score' => $validated['confidence_score'] ?? null,
-            'captured_photo_url' => $validated['captured_photo'] ?? null,
         ]);
         app(NotificationService::class)->attendanceRecorded($attendance);
 
