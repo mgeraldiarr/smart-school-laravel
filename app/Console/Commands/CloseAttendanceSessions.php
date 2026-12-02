@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Attendance;
 use App\Models\Schedule;
+use App\Models\ScheduleException;
 use App\Models\Student;
 use App\Models\TeacherAttendance;
 use App\Services\NotificationService;
@@ -15,7 +16,8 @@ use Illuminate\Console\Command;
  * Alpa otomatis (keputusan tim #5). Setelah jam pelajaran selesai, siswa aktif
  * yang belum punya catatan dicatat Alpa dengan metode `auto_close`.
  *
- * Hanya pelajaran yang benar-benar berjalan: guru sudah konfirmasi mulai
+ * Pelajaran yang ditiadakan (libur/jam kosong) dilewati. Selain itu, hanya
+ * pelajaran yang benar-benar berjalan: guru sudah konfirmasi mulai
  * mengajar, atau sudah ada minimal satu siswa yang diabsen. Pelajaran yang
  * tidak berjalan (guru lupa/berhalangan tanpa pengganti) dibiarkan, supaya
  * wali tidak menerima notifikasi Alpa yang salah.
@@ -41,9 +43,11 @@ class CloseAttendanceSessions extends Command
             ->when($isToday, fn ($q) => $q->where('end_time', '<=', $now->format('H:i:s')))
             ->get();
 
+        $exceptionOf = ScheduleException::lookup($day);
         $closed = 0;
         foreach ($schedules as $schedule) {
-            if (! $this->lessonRan($schedule, $day)) {
+            // Libur/jam kosong: pelajaran ditiadakan, tidak ada yang Alpa.
+            if ($exceptionOf($schedule) || ! $this->lessonRan($schedule, $day)) {
                 continue;
             }
 

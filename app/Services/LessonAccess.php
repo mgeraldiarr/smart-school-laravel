@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Schedule;
+use App\Models\ScheduleException;
 use App\Models\Teacher;
 use App\Models\TeacherAttendance;
 use Carbon\CarbonInterface;
@@ -42,6 +43,15 @@ class LessonAccess
         }
 
         return $schedule;
+    }
+
+    /** Tolak (422) bila pelajaran ini ditiadakan pada tanggal itu (libur atau jam kosong). */
+    public function ensureHeld(Schedule $schedule, CarbonInterface|string $date): void
+    {
+        $exception = ScheduleException::for($schedule, $this->day($date));
+        if ($exception) {
+            $this->fail("Pelajaran ini ditiadakan ({$exception->label()}).", 422);
+        }
     }
 
     private function day(CarbonInterface|string $date): string

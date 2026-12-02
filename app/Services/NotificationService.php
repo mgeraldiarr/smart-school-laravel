@@ -5,11 +5,13 @@ namespace App\Services;
 use App\Models\Attendance;
 use App\Models\Grade;
 use App\Models\Schedule;
+use App\Models\ScheduleException;
 use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\TeacherAttendance;
 use App\Models\UserNotification;
+use App\Support\SchoolDay;
 use Carbon\Carbon;
 
 /**
@@ -98,6 +100,82 @@ class NotificationService
         foreach ($schedule->schoolClass->students->where('is_active', true) as $student) {
             $this->toParents($student, 'teacher_substituted', 'Guru Pengganti',
                 "{$subject} {$day} pukul {$time} diajar oleh {$substitute} menggantikan {$original}.", $data);
+        }
+    }
+
+    /**
+     * Admin meniadakan pelajaran (libur/jam kosong) atau membatalkannya →
+     * guru yang mengajar di rentang itu (termasuk pengganti) dan wali murid kelas terdampak.
+     */
+    public function scheduleException(ScheduleException $exception, bool $cancelled): void
+    {
+        $exception->loadMissing(['schoolClass', 'schedule.subject', 'schedule.schoolClass']);
+        $start = $exception->start_date->copy();
+        $end = $exception->end_date->copy();
+        $data = [
+            'exception_id' => $exception->id,
+            'type' => $exception->type,
+            'start_date' => $start->toDateString(),
+            'end_date' => $end->toDateString(),
+            'schedule_id' => $exception->schedule_id,
+        ];
+
+        if ($exception->type === 'jam_kosong') {
+            $schedule = $exception->schedule;
+            $what = ($schedule->subject->name ?? 'Pelajaran').' kelas '.($schedule->schoolClass->name ?? '-').', '
+                .$start->locale('id')->translatedFormat('l, j F Y').' pukul '
+                .substr($schedule->start_time, 0, 5).'-'.substr($schedule->end_time, 0, 5);
+            [$title, $body] = $cancelled
+                ? ['Jam Kosong Dibatalkan', "{$what} tetap berlangsung sesuai jadwal."]
+                : ['Jam Kosong', "{$what} ditiadakan: {$exception->note}."];
+            $schedules = collect([$schedule]);
+        } else {
+            $range = $start->equalTo($end)
+                ? $start->locale('id')->translatedFormat('l, j F Y')
+                : $start->locale('id')->translatedFormat('j F').' s.d. '.$end->locale('id')->translatedFormat('j F Y');
+            $who = $exception->class_id ? ' kelas '.($exception->schoolClass->name ?? '-') : '';
+            [$title, $body] = $cancelled
+                ? ['Libur Dibatalkan', "Libur{$who} {$range} ({$exception->note}) dibatalkan. Pelajaran berjalan sesuai jadwal."]
+                : ['Libur', "Libur{$who} {$range}: {$exception->note}. Tidak ada pelajaran."];
+            $days = collect();
+            for ($d = $start->copy(); $d->lte($end); $d->addDay()) {
+                $days->push(SchoolDay::nameOf($d));
+            }
+            $schedules = Schedule::whereIn('day_of_week', $days->unique())
+                ->when($exception->class_id, fn ($q) => $q->where('class_id', $exception->class_id))
+                ->get();
+        }
+
+        // Guru: pemilik jadwal, ditambah pengganti yang sudah ditunjuk di rentang itu.
+        $teacherIds = $schedules->pluck('teacher_id')->merge(
+            TeacherAttendance::whereIn('schedule_id', $schedules->pluck('id'))
+                ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
+                ->whereNotNull('substitute_teacher_id')
+                ->pluck('substitute_teacher_id')
+        )->unique();
+        foreach (Teacher::whereIn('id', $teacherIds)->pluck('user_id') as $userId) {
+            $this->send($userId, 'schedule_exception', $title, $body, $data);
+        }
+
+        // Wali: siswa aktif di kelas terdampak (seluruh sekolah bila libur umum).
+        $students = Student::with('parents')
+            ->where('is_active', true)
+            ->when(
+                $exception->class_id,
+                fn ($q) => $q->where('class_id', $exception->class_id),
+                fn ($q) => $q->whereIn('class_id', $schedules->pluck('class_id')->unique()),
+            )
+            ->get();
+        $notified = [];
+        foreach ($students as $student) {
+            foreach ($student->parents as $parent) {
+                // Wali dengan beberapa anak cukup sekali.
+                if (isset($notified[$parent->user_id])) {
+                    continue;
+                }
+                $notified[$parent->user_id] = true;
+                $this->send($parent->user_id, 'schedule_exception', $title, $body, $data);
+            }
         }
     }
 

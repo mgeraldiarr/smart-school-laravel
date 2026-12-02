@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Auth;
 use App\Models\SchoolParent;
 use App\Models\Student;
 use App\Models\Schedule;
+use App\Models\ScheduleException;
 use App\Models\Attendance;
 use App\Models\Grade;
 use App\Models\TeacherAttendance;
@@ -190,7 +191,12 @@ class ParentMonitoringController extends Controller
             ->get()
             ->keyBy('schedule_id');
 
-        $scheduleStatuses = $schedules->map(function ($sch) use ($attendances, $teacherRecords) {
+        // Pelajaran yang ditiadakan (libur/jam kosong) pada tanggal itu.
+        $exceptionOf = ScheduleException::lookup($date);
+        $exceptions = $schedules->mapWithKeys(fn ($sch) => [$sch->id => $exceptionOf($sch)]);
+        $heldSchedules = $schedules->filter(fn ($sch) => ! $exceptions->get($sch->id));
+
+        $scheduleStatuses = $schedules->map(function ($sch) use ($attendances, $teacherRecords, $exceptions) {
             $record = $attendances->get($sch->id);
             $teacherRecord = $teacherRecords->get($sch->id);
             return [
@@ -199,7 +205,7 @@ class ParentMonitoringController extends Controller
                 'teacher'       => $sch->teacher->full_name ?? '-',
                 'teacher_status' => $teacherRecord->status ?? TeacherAttendance::NOT_CONFIRMED,
                 'substitute_teacher' => $teacherRecord?->isSubstituted() ? $teacherRecord->substitute?->full_name : null,
-                'exception' => null, // Menyusul bersama fitur pengecualian jadwal.
+                'exception' => $exceptions->get($sch->id)?->toApi(),
                 'time_slot'     => "{$sch->start_time} - {$sch->end_time}",
                 'status'        => $record ? $record->status : Attendance::NOT_RECORDED,
                 'method'        => $record ? $record->method : null,
@@ -219,8 +225,11 @@ class ParentMonitoringController extends Controller
             $overallStatus = 'Tidak Hadir (Alpa)';
         } elseif ($schedules->isEmpty()) {
             $overallStatus = 'Tidak ada pelajaran';
+        } elseif ($heldSchedules->isEmpty()) {
+            // Semua pelajaran ditiadakan: libur, atau semuanya jam kosong.
+            $overallStatus = $exceptions->contains(fn ($e) => $e?->type === 'libur') ? 'Libur' : 'Tidak ada pelajaran';
         } elseif ($date === Carbon::today()->toDateString()
-            && Carbon::now()->format('H:i:s') < $schedules->min('start_time')) {
+            && Carbon::now()->format('H:i:s') < $heldSchedules->min('start_time')) {
             // Belum ada catatan karena pelajaran pertama memang belum mulai,
             // bukan karena anak tidak hadir.
             $overallStatus = 'Pelajaran belum dimulai';
