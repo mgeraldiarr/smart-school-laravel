@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\GradeController;
 use App\Http\Controllers\Admin\ImportController;
+use App\Http\Controllers\Admin\NotificationController;
 use App\Http\Controllers\Admin\ScheduleController;
 use App\Http\Controllers\Admin\ScheduleExceptionController;
 use App\Http\Controllers\Admin\SchoolClassController;
@@ -28,6 +29,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
         Route::get('/search', SearchController::class)->name('search');
+        Route::get('/notifications/feed', [NotificationController::class, 'feed'])->name('notifications.feed');
+        Route::get('/notifications/{notification}/open', [NotificationController::class, 'open'])->name('notifications.open');
+        Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
         Route::get('/grades', [GradeController::class, 'index'])->name('grades.index');
 
         Route::resource('students', StudentController::class)->except('show');

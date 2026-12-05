@@ -39,11 +39,11 @@ REM 1. MySQL (XAMPP - Port 3306)
 REM ----------------------------------------------------------
 netstat -ano | findstr /R /C:":3306 .*LISTENING" >nul
 if errorlevel 1 (
-    echo [1/5] Menyalakan MySQL XAMPP...
+    echo [1/7] Menyalakan MySQL XAMPP...
     start "MySQL" /min cmd /c "%XAMPP_DIR%\mysql_start.bat"
     ping 127.0.0.1 -n 4 >nul
 ) else (
-    echo [1/5] MySQL sudah aktif [Port 3306]
+    echo [1/7] MySQL sudah aktif [Port 3306]
 )
 
 REM ----------------------------------------------------------
@@ -51,11 +51,11 @@ REM 2. Apache (XAMPP - Port 80 phpMyAdmin)
 REM ----------------------------------------------------------
 netstat -ano | findstr /R /C:":80 .*LISTENING" >nul
 if errorlevel 1 (
-    echo [2/5] Menyalakan Apache XAMPP phpMyAdmin...
+    echo [2/7] Menyalakan Apache XAMPP phpMyAdmin...
     start "Apache" /min cmd /c "%XAMPP_DIR%\apache_start.bat"
     ping 127.0.0.1 -n 3 >nul
 ) else (
-    echo [2/5] Apache sudah aktif [Port 80]
+    echo [2/7] Apache sudah aktif [Port 80]
 )
 
 REM ----------------------------------------------------------
@@ -63,11 +63,11 @@ REM 3. Laravel Server (Port 8000)
 REM ----------------------------------------------------------
 netstat -ano | findstr /R /C:":%PORT% .*LISTENING" >nul
 if errorlevel 1 (
-    echo [3/5] Menyalakan Laravel server di port %PORT%...
+    echo [3/7] Menyalakan Laravel server di port %PORT%...
     start "Laravel Server" cmd /k php artisan serve --host=0.0.0.0 --port=%PORT%
     ping 127.0.0.1 -n 3 >nul
 ) else (
-    echo [3/5] Laravel Server sudah aktif [Port %PORT%]
+    echo [3/7] Laravel Server sudah aktif [Port %PORT%]
 )
 
 REM ----------------------------------------------------------
@@ -75,29 +75,55 @@ REM 4. Queue Worker (Pengirim Email OTP)
 REM ----------------------------------------------------------
 powershell -NoProfile -Command "if (Get-CimInstance Win32_Process -Filter \"Name='php.exe'\" | Where-Object { $_.CommandLine -match 'queue:work' }) { exit 0 } else { exit 1 }"
 if errorlevel 1 (
-    echo [4/5] Menyalakan Queue Worker OTP...
+    echo [4/7] Menyalakan Queue Worker OTP...
     start "Queue Worker" cmd /k php artisan queue:work
 ) else (
-    echo [4/5] Queue Worker OTP sudah aktif.
+    echo [4/7] Queue Worker OTP sudah aktif.
 )
 
 REM ----------------------------------------------------------
-REM 5. ngrok (Akses Publik Online)
+REM 5. Scheduler (Alpa otomatis + pengingat admin tiap menit)
+REM ----------------------------------------------------------
+powershell -NoProfile -Command "if (Get-CimInstance Win32_Process -Filter \"Name='php.exe'\" | Where-Object { $_.CommandLine -match 'schedule:work' }) { exit 0 } else { exit 1 }"
+if errorlevel 1 (
+    echo [5/7] Menyalakan Scheduler...
+    start "Scheduler" cmd /k php artisan schedule:work
+) else (
+    echo [5/7] Scheduler sudah aktif.
+)
+
+REM ----------------------------------------------------------
+REM 6. Vite (CSS/JS admin, termasuk lonceng notifikasi)
+REM ----------------------------------------------------------
+netstat -ano | findstr /R /C:":5173 .*LISTENING" >nul
+if errorlevel 1 (
+    if not exist "node_modules" (
+        echo [6/7] Memasang paket npm pertama kali...
+        call npm install
+    )
+    echo [6/7] Menyalakan Vite...
+    start "Vite" cmd /k npm run dev
+) else (
+    echo [6/7] Vite sudah aktif [Port 5173]
+)
+
+REM ----------------------------------------------------------
+REM 7. ngrok (Akses Publik Online)
 REM ----------------------------------------------------------
 where ngrok >nul 2>nul
 if errorlevel 1 (
-    echo [5/5] ngrok tidak ditemukan - dilewati.
+    echo [7/7] ngrok tidak ditemukan - dilewati.
 ) else (
     tasklist /FI "IMAGENAME eq ngrok.exe" | findstr /I "ngrok.exe" >nul
     if errorlevel 1 (
-        echo [5/5] Menyalakan ngrok...
+        echo [7/7] Menyalakan ngrok...
         if defined NGROK_URL (
             start "ngrok" cmd /k ngrok http %PORT% --url=%NGROK_URL%
         ) else (
             start "ngrok" cmd /k ngrok http %PORT%
         )
     ) else (
-        echo [5/5] ngrok sudah aktif.
+        echo [7/7] ngrok sudah aktif.
     )
 )
 

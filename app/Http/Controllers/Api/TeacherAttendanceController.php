@@ -7,6 +7,7 @@ use App\Models\Schedule;
 use App\Models\Teacher;
 use App\Models\TeacherAttendance;
 use App\Services\LessonAccess;
+use App\Services\NotificationService;
 use App\Support\SchoolDay;
 use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -122,6 +123,7 @@ class TeacherAttendanceController extends Controller
             'reason' => $validated['reason'],
             'note' => $validated['note'] ?? null,
         ])->save();
+        app(NotificationService::class)->teacherUnavailable($record->setRelation('schedule', $schedule)->setRelation('teacher', $teacher));
 
         return response()->json([
             'status' => 'success',

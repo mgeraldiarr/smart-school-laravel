@@ -10,6 +10,7 @@ use App\Models\SchoolClass;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\TeacherAttendance;
+use App\Models\User;
 use App\Models\UserNotification;
 use App\Support\SchoolDay;
 use Carbon\Carbon;
@@ -176,6 +177,71 @@ class NotificationService
                 $notified[$parent->user_id] = true;
                 $this->send($parent->user_id, 'schedule_exception', $title, $body, $data);
             }
+        }
+    }
+
+    // ---------- Untuk admin (web) ----------
+
+    /** Guru melapor berhalangan → admin segera menunjuk pengganti. */
+    public function teacherUnavailable(TeacherAttendance $record): void
+    {
+        $record->loadMissing(['schedule.subject', 'schedule.schoolClass', 'teacher']);
+        $this->toAdmins('teacher_unavailable', 'Guru Berhalangan',
+            ($record->teacher->full_name ?? 'Guru').' berhalangan ('.$record->reason.'): '.$this->lessonLabel($record->schedule, $record->date)
+                .'. Tunjuk guru pengganti.',
+            $this->adminData($record->schedule, $record->date, route('admin.substitutions.edit', $record, false)));
+    }
+
+    /** Pelajaran sudah berjalan sekian menit tapi belum ada guru yang mulai mengajar. */
+    public function lessonNotStarted(Schedule $schedule, string $date, ?TeacherAttendance $record, int $minutes): void
+    {
+        $schedule->loadMissing(['subject', 'schoolClass', 'teacher']);
+        $who = $record?->isSubstituted()
+            ? 'Guru pengganti '.($record->substitute->full_name ?? '-')
+            : ($schedule->teacher->full_name ?? 'Guru');
+        $extra = $record?->status === 'Berhalangan' ? ' Guru melapor berhalangan dan belum ada pengganti.' : '';
+        $this->toAdmins('lesson_not_started', 'Kelas Belum Dimulai',
+            "{$who} belum mulai mengajar {$this->lessonLabel($schedule, $date)} ({$minutes} menit setelah jam mulai).{$extra}",
+            $this->adminData($schedule, $date, $record?->status === 'Berhalangan'
+                ? route('admin.substitutions.edit', $record, false)
+                : route('admin.teachers.edit', $schedule->teacher_id, false)));
+    }
+
+    /** Laporan berhalangan belum ditangani dan pelajaran segera dimulai. */
+    public function substitutePending(TeacherAttendance $record, int $minutes): void
+    {
+        $record->loadMissing(['schedule.subject', 'schedule.schoolClass', 'teacher']);
+        $this->toAdmins('substitute_pending', 'Pengganti Belum Ditunjuk',
+            "{$this->lessonLabel($record->schedule, $record->date)} dimulai {$minutes} menit lagi, tetapi pengganti untuk "
+                .($record->teacher->full_name ?? 'guru').' belum ditunjuk.',
+            $this->adminData($record->schedule, $record->date, route('admin.substitutions.edit', $record, false)));
+    }
+
+    /** Sudah pernah dikirim ke admin untuk pelajaran & tanggal ini (agar pengecek tidak mengulang). */
+    public function adminAlertSent(string $type, int $scheduleId, string $date): bool
+    {
+        return UserNotification::where('type', $type)
+            ->where('data->schedule_id', $scheduleId)
+            ->where('data->date', $date)
+            ->exists();
+    }
+
+    private function lessonLabel(Schedule $schedule, $date): string
+    {
+        return ($schedule->subject->name ?? 'Pelajaran').' kelas '.($schedule->schoolClass->name ?? '-').', '
+            .Carbon::parse($date)->locale('id')->translatedFormat('l j F').' pukul '.substr($schedule->start_time, 0, 5);
+    }
+
+    /** `url` = halaman web admin yang dibuka saat notifikasi diklik. */
+    private function adminData(Schedule $schedule, $date, string $url): array
+    {
+        return ['schedule_id' => $schedule->id, 'date' => Carbon::parse($date)->toDateString(), 'url' => $url];
+    }
+
+    private function toAdmins(string $type, string $title, string $body, array $data): void
+    {
+        foreach (User::where('role', 'admin')->where('is_active', true)->pluck('id') as $userId) {
+            $this->send($userId, $type, $title, $body, $data);
         }
     }
 
