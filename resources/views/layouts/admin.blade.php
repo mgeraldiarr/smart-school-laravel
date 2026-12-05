@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title') - Smart School</title>
     @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -70,6 +71,30 @@
             </form>
 
             <p class="ml-auto hidden text-sm text-redup md:block">{{ now()->locale('id')->translatedFormat('l, j F Y') }}</p>
+
+            {{-- Lonceng notifikasi: diisi & diperbarui tiap 20 detik oleh resources/js/admin-notifications.js --}}
+            <div class="relative" data-notifications
+                 data-feed-url="{{ route('admin.notifications.feed') }}"
+                 data-read-all-url="{{ route('admin.notifications.read-all') }}">
+                <button type="button" class="relative rounded-md p-2 text-redup hover:bg-latar hover:text-dongker"
+                        data-notifications-toggle aria-haspopup="true" aria-expanded="false" aria-label="Notifikasi">
+                    <x-icon name="bell" class="size-5" />
+                    <span class="absolute -top-0.5 -right-0.5 hidden min-w-5 rounded-full bg-alpa px-1 text-center text-[11px] leading-5 font-bold text-white" data-notifications-badge></span>
+                </button>
+                <div class="panel absolute right-0 z-30 mt-2 hidden w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden shadow-lg" data-notifications-panel>
+                    <div class="flex items-center justify-between border-b border-garis px-4 py-3">
+                        <p class="font-bold text-dongker">Notifikasi</p>
+                        <button type="button" class="text-sm font-semibold text-dongker hover:underline" data-notifications-read-all>Tandai semua dibaca</button>
+                    </div>
+                    <p class="hidden border-b border-garis bg-latar px-4 py-2 text-[13px] text-redup" data-notifications-permission>
+                        <button type="button" class="font-semibold text-dongker hover:underline">Aktifkan pop-up</button>
+                        agar notifikasi tetap terlihat saat Anda di tab lain.
+                    </p>
+                    <ul class="max-h-96 divide-y divide-garis overflow-y-auto" data-notifications-list>
+                        <li class="px-4 py-6 text-center text-sm text-redup">Memuat…</li>
+                    </ul>
+                </div>
+            </div>
         </header>
 
         <main class="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">

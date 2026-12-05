@@ -465,6 +465,16 @@ Jenis yang sudah dikirim server:
 Presensi manual hanya memicu notifikasi bila statusnya berubah. Aplikasi menampilkan jenis yang belum
 dikenal sebagai info umum.
 
+Notifikasi khusus admin (hanya di web admin, tidak ada push dan tidak dipakai aplikasi). Web admin
+memeriksa lonceng tiap 20 detik dan menampilkan pop-up browser bila admin mengizinkan. `data` berisi
+`schedule_id`, `date`, dan `url` (halaman tujuan saat diklik):
+
+| `type` | Pemicu |
+| --- | --- |
+| `teacher_unavailable` | Guru melapor berhalangan (`POST /teacher/attendance/unavailable`) |
+| `lesson_not_started` | 10 menit setelah jam mulai belum ada guru yang konfirmasi mulai mengajar |
+| `substitute_pending` | 30 menit sebelum jam mulai, guru berhalangan dan pengganti belum ditunjuk |
+
 Aplikasi tetap mengambil daftar ini saat dibuka, saat dashboard tampil, dan saat ditarik untuk refresh.
 
 ### Push notification (FCM) — **Baru**
@@ -522,6 +532,7 @@ Menghapus data wajah siswa. 200.
 | Perintah | Jadwal | Tugas |
 | --- | --- | --- |
 | `attendance:close-sessions` | tiap 5 menit, plus 00:10 untuk hari kemarin (`--date=yesterday`) | Jadwal yang sudah lewat jam selesai: siswa aktif tanpa catatan dicatat `Alpa`, metode `auto_close`, `check_in_time` = jam selesai pelajaran. Pelajaran yang ditiadakan (libur/jam kosong) dilewati. **Hanya pelajaran yang berjalan**: guru sudah konfirmasi mulai mengajar, atau sudah ada minimal satu siswa diabsen. Wali menerima `student_absent`. Guru tetap bisa mengoreksi lewat presensi manual sampai akhir hari. Aman dijalankan berulang. |
+| `attendance:alert-admins` | tiap menit | Kirim `lesson_not_started` dan `substitute_pending` ke semua admin. Pelajaran yang ditiadakan dilewati. Tiap pengingat dikirim sekali per pelajaran per tanggal. |
 
 Saat development: jalankan `php artisan schedule:work` di samping `php artisan serve`.
 

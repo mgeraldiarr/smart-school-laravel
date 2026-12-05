@@ -13,3 +13,5 @@ Artisan::command('inspire', function () {
 Schedule::command('attendance:close-sessions')->everyFiveMinutes()->withoutOverlapping();
 // Mengejar hari kemarin bila server sempat mati di akhir hari.
 Schedule::command('attendance:close-sessions', ['--date' => 'yesterday'])->dailyAt('00:10');
+// Pengingat admin: kelas belum dimulai 10 menit / pengganti belum ditunjuk 30 menit sebelum mulai.
+Schedule::command('attendance:alert-admins')->everyMinute()->withoutOverlapping();

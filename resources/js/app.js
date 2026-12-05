@@ -27,6 +27,11 @@ document.addEventListener('click', (event) => {
     document.querySelectorAll('[data-sidebar-toggle]').forEach((el) => el.setAttribute('aria-expanded', String(open)));
 });
 
+// Lonceng notifikasi admin (hanya di layout admin).
+if (document.querySelector('[data-notifications]')) {
+    import('./admin-notifications.js').then(({ mountNotifications }) => mountNotifications());
+}
+
 // Grafik hanya dimuat di halaman yang memilikinya.
 if (document.querySelector('canvas[data-chart]')) {
     import('./charts.js').then(({ mountCharts }) => mountCharts());
