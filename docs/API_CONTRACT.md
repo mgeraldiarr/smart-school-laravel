@@ -222,6 +222,21 @@ Mencatat kehadiran guru dan membuka sesi presensi siswa.
 
 - Guru yang sudah melapor berhalangan tapi tetap datang (belum ada pengganti) boleh memulai; statusnya menjadi `Hadir`.
 
+### POST /teacher/attendance/cancel-start — **Ada** (Batalkan Mulai Mengajar)
+
+Membatalkan konfirmasi mulai mengajar hari ini selama belum ada presensi siswa yang tercatat.
+
+```json
+{ "schedule_id": 12 }
+```
+
+- 200: `data` = `{ "schedule_id": 12, "date": "2026-11-23", "status": "Belum_Konfirmasi" | "Berhalangan" | "Digantikan", "confirmed_at": null }`.
+  - Jika tadinya guru belum pernah melapor berhalangan, catatan kehadiran guru dihapus (`status` kembali ke `Belum_Konfirmasi`).
+  - Jika tadinya guru sudah melapor berhalangan (belum ada pengganti), `status` dikembalikan ke `Berhalangan` beserta `reason` dan `note` semula, sedangkan `confirmed_at` dan `confirmed_by_teacher_id` dikosongkan.
+  - Jika dibatalkan oleh guru pengganti yang ditunjuk, `status` tetap `Digantikan` dan `confirmed_at` dikosongkan.
+- 422: pelajaran belum dimulai hari ini, atau sudah ada siswa yang tercatat pada sesi tersebut.
+- 403: bukan jadwal guru ini, dan guru ini juga bukan pengganti yang ditunjuk.
+
 ### POST /teacher/attendance/unavailable — **Ada** (Laporan Berhalangan)
 
 ```json

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Attendance;
 use App\Models\Schedule;
 use App\Models\Teacher;
 use App\Models\TeacherAttendance;
@@ -12,6 +13,7 @@ use App\Support\SchoolDay;
 use Carbon\Carbon;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -79,6 +81,65 @@ class TeacherAttendanceController extends Controller
                 'session' => AttendanceController::sessionData($schedule, $today),
             ],
         ], 201);
+    }
+
+    // POST /api/teacher/attendance/cancel-start
+    public function cancelStart(Request $request)
+    {
+        $validated = $request->validate(['schedule_id' => 'required|exists:schedules,id']);
+        $teacher = $this->currentTeacher();
+        $now = Carbon::now();
+        $today = $now->toDateString();
+        $schedule = $this->access->schedule($teacher, (int) $validated['schedule_id'], $now);
+
+        $newStatus = DB::transaction(function () use ($schedule, $today) {
+            $record = TeacherAttendance::where('schedule_id', $schedule->id)
+                ->where('date', $today)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $record || ! $record->isStarted()) {
+                $this->fail('Pelajaran ini belum dimulai.', 422);
+            }
+
+            if (Attendance::where('schedule_id', $schedule->id)->where('date', $today)->exists()) {
+                $this->fail('Mulai mengajar tidak bisa dibatalkan karena sudah ada siswa yang tercatat.', 422);
+            }
+
+            if ($record->isSubstituted()) {
+                $record->update([
+                    'confirmed_by_teacher_id' => null,
+                    'confirmed_at' => null,
+                ]);
+
+                return 'Digantikan';
+            }
+
+            if ($record->reason !== null) {
+                $record->update([
+                    'status' => 'Berhalangan',
+                    'confirmed_by_teacher_id' => null,
+                    'confirmed_at' => null,
+                ]);
+
+                return 'Berhalangan';
+            }
+
+            $record->delete();
+
+            return TeacherAttendance::NOT_CONFIRMED;
+        });
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Konfirmasi mulai mengajar dibatalkan.',
+            'data' => [
+                'schedule_id' => $schedule->id,
+                'date' => $today,
+                'status' => $newStatus,
+                'confirmed_at' => null,
+            ],
+        ], 200);
     }
 
     // POST /api/teacher/attendance/unavailable

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\Attendance;
 use App\Models\Schedule;
 use App\Models\SchoolClass;
 use App\Models\Student;
@@ -132,6 +133,111 @@ class TeacherAttendanceTest extends AdminTestCase
         $this->postJson('/api/teacher/attendance/start', ['schedule_id' => $this->schedule->id])
             ->assertCreated()
             ->assertJsonPath('data.status', 'Hadir');
+    }
+
+    // ---------- Batalkan mulai mengajar ----------
+
+    public function test_cancel_start_deletes_record_when_teacher_had_not_reported_unavailable(): void
+    {
+        Sanctum::actingAs($this->teacher->user);
+        $this->postJson('/api/teacher/attendance/start', ['schedule_id' => $this->schedule->id])->assertCreated();
+
+        $this->postJson('/api/teacher/attendance/cancel-start', ['schedule_id' => $this->schedule->id])
+            ->assertOk()
+            ->assertJsonPath('data.status', TeacherAttendance::NOT_CONFIRMED)
+            ->assertJsonPath('data.confirmed_at', null);
+
+        $this->assertSame(0, TeacherAttendance::count());
+
+        $this->getJson('/api/teacher/schedules?date=2026-11-23')
+            ->assertOk()
+            ->assertJsonPath('data.0.teacher_attendance_status', TeacherAttendance::NOT_CONFIRMED)
+            ->assertJsonPath('data.0.confirmed_at', null);
+    }
+
+    public function test_cancel_start_restores_unavailable_status_when_teacher_previously_reported_unavailable(): void
+    {
+        Sanctum::actingAs($this->teacher->user);
+        $this->postJson('/api/teacher/attendance/unavailable', $this->report())->assertCreated();
+        $this->postJson('/api/teacher/attendance/start', ['schedule_id' => $this->schedule->id])
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'Hadir');
+
+        $this->postJson('/api/teacher/attendance/cancel-start', ['schedule_id' => $this->schedule->id])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'Berhalangan')
+            ->assertJsonPath('data.confirmed_at', null);
+
+        $record = TeacherAttendance::sole();
+        $this->assertSame('Berhalangan', $record->status);
+        $this->assertSame('Sakit', $record->reason);
+        $this->assertSame('Demam', $record->note);
+        $this->assertNull($record->confirmed_at);
+        $this->assertNull($record->confirmed_by_teacher_id);
+    }
+
+    public function test_cancel_start_by_substitute_keeps_substituted_status_and_clears_confirmation(): void
+    {
+        $this->assignSubstitute();
+        Sanctum::actingAs($this->substitute->user);
+        $this->postJson('/api/teacher/attendance/start', ['schedule_id' => $this->schedule->id])->assertCreated();
+
+        // Guru pemilik asli tidak boleh membatalkan pelajaran yang sudah digantikan.
+        Sanctum::actingAs($this->teacher->user);
+        $this->postJson('/api/teacher/attendance/cancel-start', ['schedule_id' => $this->schedule->id])->assertForbidden();
+
+        Sanctum::actingAs($this->substitute->user);
+        $this->postJson('/api/teacher/attendance/cancel-start', ['schedule_id' => $this->schedule->id])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'Digantikan')
+            ->assertJsonPath('data.confirmed_at', null);
+
+        $record = TeacherAttendance::sole();
+        $this->assertSame('Digantikan', $record->status);
+        $this->assertSame($this->substitute->id, (int) $record->substitute_teacher_id);
+        $this->assertNull($record->confirmed_at);
+        $this->assertNull($record->confirmed_by_teacher_id);
+    }
+
+    public function test_cancel_start_is_rejected_once_any_student_is_recorded(): void
+    {
+        Sanctum::actingAs($this->teacher->user);
+        $this->postJson('/api/teacher/attendance/start', ['schedule_id' => $this->schedule->id])->assertCreated();
+
+        Attendance::create([
+            'student_id' => $this->student->id,
+            'schedule_id' => $this->schedule->id,
+            'date' => '2026-11-23',
+            'check_in_time' => '07:05:00',
+            'status' => 'Hadir',
+            'method' => 'manual_teacher',
+            'input_by_teacher_id' => $this->teacher->id,
+        ]);
+
+        $this->postJson('/api/teacher/attendance/cancel-start', ['schedule_id' => $this->schedule->id])
+            ->assertStatus(422)
+            ->assertJsonPath('status', 'error');
+
+        $record = TeacherAttendance::sole();
+        $this->assertSame('Hadir', $record->status);
+        $this->assertNotNull($record->confirmed_at);
+    }
+
+    public function test_cancel_start_is_rejected_when_not_started_or_by_other_teacher(): void
+    {
+        Sanctum::actingAs($this->teacher->user);
+        $this->postJson('/api/teacher/attendance/cancel-start', ['schedule_id' => $this->schedule->id])
+            ->assertStatus(422);
+
+        $this->postJson('/api/teacher/attendance/unavailable', $this->report())->assertCreated();
+        $this->postJson('/api/teacher/attendance/cancel-start', ['schedule_id' => $this->schedule->id])
+            ->assertStatus(422);
+
+        $this->postJson('/api/teacher/attendance/start', ['schedule_id' => $this->schedule->id])->assertCreated();
+
+        Sanctum::actingAs($this->substitute->user);
+        $this->postJson('/api/teacher/attendance/cancel-start', ['schedule_id' => $this->schedule->id])
+            ->assertForbidden();
     }
 
     // ---------- Jadwal per tanggal & pengganti ----------

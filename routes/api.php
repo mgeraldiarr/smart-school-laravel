@@ -61,6 +61,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/teacher/attendance/session', [AttendanceController::class, 'sessionAttendance']);
         Route::post('/teacher/attendance/manual', [AttendanceController::class, 'manualAttendance']);
         Route::post('/teacher/attendance/start', [TeacherAttendanceController::class, 'start']);
+        Route::post('/teacher/attendance/cancel-start', [TeacherAttendanceController::class, 'cancelStart']);
         Route::post('/teacher/attendance/unavailable', [TeacherAttendanceController::class, 'unavailable']);
         Route::get('/teacher/attendance/history', [AttendanceHistoryController::class, 'index']);
         Route::get('/teacher/attendance/face-embeddings', [AttendanceController::class, 'faceEmbeddings']);
