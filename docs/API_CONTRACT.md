@@ -170,7 +170,8 @@ Guru hanya bisa mengakses jadwal, kelas, siswa, dan nilai miliknya sendiri. Pela
 
 ### GET /teacher/schedules — **Ubah**
 
-Query opsional: `day` (misal `Senin`) **atau** `date` (`YYYY-MM-DD`, **Baru**).
+Query opsional: `day` (misal `Senin`), `date` (`YYYY-MM-DD`), **atau** `week` (`YYYY-MM-DD`, **Baru**).
+`week` tidak boleh digabung dengan `date` (422).
 
 Dengan `date`, respons juga memuat jadwal saat guru ini menjadi **pengganti**, beserta
 status hari itu:
@@ -205,7 +206,11 @@ status hari itu:
 - `confirmed_at`: jam konfirmasi mulai mengajar (`HH:mm:ss`), `null` bila belum. Pengganti yang sudah mulai tetap berstatus `Digantikan`.
 - `exception`: `null` atau `{ "type": "jam_kosong" | "libur", "note": "Rapat guru" }`. Pelajaran dengan pengecualian ditiadakan: tidak bisa dimulai, dilaporkan berhalangan, di-scan, atau diabsen manual (422), dan tidak menghasilkan Alpa. Diatur admin di menu web **Libur & jam kosong**.
 
-Tanpa `date`, respons sama seperti sekarang (field tambahan boleh `null`).
+Dengan `week` (tanggal mana pun di minggu itu; minggu dimulai Senin), respons berisi jadwal mingguan
+milik guru ini. Tiap jadwal ditambah `date` (tanggalnya di minggu itu) dan `exception` (bentuk sama
+seperti di atas). Jadwal sebagai pengganti tidak ikut.
+
+Tanpa `date` dan `week`, respons sama seperti sekarang (field tambahan boleh `null`).
 
 ### POST /teacher/attendance/start — **Ada** (Konfirmasi Mulai Mengajar)
 
