@@ -430,6 +430,10 @@ Query: `month` (`YYYY-MM`).
 Jadwal mingguan kelas anak: `data` = daftar per hari, tiap jadwal berisi `subject_name`,
 `teacher_name`, `start_time`, `end_time`.
 
+Query opsional `week` (`YYYY-MM-DD`, **Baru**): tanggal mana pun di minggu yang ditampilkan (minggu
+dimulai Senin). Tiap hari memuat `date`, dan tiap jadwal memuat `exception` (bentuk sama seperti di
+`GET /teacher/schedules`). Tanpa `week`, keduanya `null`.
+
 ---
 
 ## 5. Notifikasi (`role:teacher`, `role:parent`) — **Ada**

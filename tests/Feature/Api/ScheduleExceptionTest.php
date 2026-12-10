@@ -165,6 +165,27 @@ class ScheduleExceptionTest extends AdminTestCase
         $this->assertSame(0, Attendance::where('method', 'auto_close')->count());
     }
 
+    public function test_parent_weekly_schedules_show_exception_per_day(): void
+    {
+        $this->makeSchedule($this->teacher, $this->class, 'Rabu');
+        $this->libur($this->class->id, '2026-11-25', '2026-11-25'); // Hanya Rabu
+        $this->libur($this->makeClass('9-B')->id); // Kelas lain: tidak berpengaruh
+        Sanctum::actingAs($this->makeParentAccount($this->student));
+
+        $days = collect($this->getJson('/api/parent/schedules?week=2026-11-26')->assertOk()->json('data.days'))->keyBy('day');
+        $this->assertSame('2026-11-23', $days['Senin']['date']);
+        $this->assertNull($days['Senin']['schedules'][0]['exception']);
+        $this->assertSame('2026-11-25', $days['Rabu']['date']);
+        $this->assertSame(['type' => 'libur', 'note' => 'Libur semester'], $days['Rabu']['schedules'][0]['exception']);
+
+        // Minggu berikutnya, dan tanpa `week` (aplikasi versi lama): tidak ada pengecualian.
+        foreach (['?week=2026-11-30', ''] as $query) {
+            $days = collect($this->getJson("/api/parent/schedules{$query}")->assertOk()->json('data.days'))->keyBy('day');
+            $this->assertNull($days['Rabu']['schedules'][0]['exception']);
+        }
+        $this->getJson('/api/parent/schedules?week=besok')->assertStatus(422);
+    }
+
     public function test_parent_sees_exception_and_holiday_status(): void
     {
         $this->libur();
