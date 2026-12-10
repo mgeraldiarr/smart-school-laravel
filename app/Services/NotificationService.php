@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Attendance;
 use App\Models\Grade;
+use App\Models\Question;
 use App\Models\Schedule;
 use App\Models\ScheduleException;
 use App\Models\SchoolClass;
@@ -22,6 +23,8 @@ use Carbon\Carbon;
  */
 class NotificationService
 {
+    public const QUESTION_MESSAGE = 'question_message';
+
     /** Presensi anak tercatat atau statusnya berubah → semua wali siswa tersebut. */
     public function attendanceRecorded(Attendance $attendance): void
     {
@@ -178,6 +181,28 @@ class NotificationService
                 $this->send($parent->user_id, 'schedule_exception', $title, $body, $data);
             }
         }
+    }
+
+    /**
+     * Pesan baru di Tanya Guru → lawan bicara. Isi pesannya sengaja tidak ikut,
+     * karena notifikasi bisa terbaca orang lain di layar kunci.
+     */
+    public function questionMessage(Question $question, string $sender, bool $isNew = false): void
+    {
+        $question->loadMissing(['parent', 'teacher', 'student.schoolClass']);
+        $student = $question->student;
+        $data = ['question_id' => $question->id, 'student_id' => $student->id];
+
+        if ($sender === 'teacher') {
+            $this->send($question->parent->user_id, self::QUESTION_MESSAGE, 'Balasan Guru',
+                "{$question->teacher->full_name} membalas pertanyaan Anda tentang {$question->topic} ({$student->full_name}).", $data);
+
+            return;
+        }
+
+        $who = "{$question->parent->full_name}, wali {$student->full_name} (".($student->schoolClass->name ?? '-').')';
+        $this->send($question->teacher->user_id, self::QUESTION_MESSAGE, 'Pertanyaan Wali Murid',
+            $isNew ? "{$who}, bertanya tentang {$question->topic}." : "{$who}, menulis lagi tentang {$question->topic}.", $data);
     }
 
     // ---------- Untuk admin (web) ----------

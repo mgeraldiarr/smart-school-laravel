@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\GradeController;
 use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\AttendanceHistoryController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\QuestionController;
 use App\Http\Controllers\Api\TeacherAttendanceController;
 
 
@@ -92,6 +93,15 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/{id}', [NotificationController::class, 'destroy'])->whereNumber('id');
     });
 
+    // Tanya Guru: percakapan wali dan guru, hanya milik pengguna sendiri.
+    Route::middleware(['role:teacher,parent', 'password.changed'])->prefix('questions')->group(function () {
+        Route::get('/', [QuestionController::class, 'index']);
+        Route::post('/', [QuestionController::class, 'store'])->middleware(['role:parent', 'throttle:questions']);
+        Route::get('/{id}', [QuestionController::class, 'show'])->whereNumber('id');
+        Route::post('/{id}/messages', [QuestionController::class, 'reply'])->whereNumber('id')->middleware('throttle:questions');
+        Route::post('/{id}/close', [QuestionController::class, 'close'])->whereNumber('id');
+    });
+
     // Khusus admin di aplikasi: hanya pendaftaran wajah siswa.
     Route::middleware(['role:admin', 'password.changed'])->prefix('admin')->group(function () {
         Route::get('/classes', [AdminFaceController::class, 'classes']);
@@ -106,5 +116,6 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/student-grades', [ParentMonitoringController::class, 'studentGrades']);
         Route::get('/attendance-recap', [ParentMonitoringController::class, 'attendanceRecap']);
         Route::get('/schedules', [ParentMonitoringController::class, 'weeklySchedules']);
+        Route::get('/teachers', [QuestionController::class, 'teachers']);
     });
 });

@@ -32,6 +32,14 @@ class AppServiceProvider extends ServiceProvider
             ->by('otp-verify|'.$this->otpKey($request))
             ->response($this->tooManyAttempts(...)));
 
+        // Tanya Guru: cukup untuk percakapan wajar, menahan banjir pesan ke guru.
+        RateLimiter::for('questions', fn (Request $request) => Limit::perMinute(10)
+            ->by('questions|'.$request->user()?->id)
+            ->response(fn () => response()->json([
+                'status' => 'error',
+                'message' => 'Terlalu banyak pesan. Tunggu sebentar lalu coba lagi.',
+            ], 429)));
+
         // Login (terpadu maupun rute lama): dibatasi per identifier + IP agar
         // tebakan sandi lambat. Rute lama memakai field `nuptk` / `nis`.
         RateLimiter::for('login', fn (Request $request) => Limit::perMinute(5)
