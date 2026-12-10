@@ -209,6 +209,51 @@ class NotificationTest extends AdminTestCase
         $this->assertNull($theirs->fresh()->read_at);
     }
 
+    public function test_delete_one_only_for_own_notification(): void
+    {
+        $mine = $this->notify($this->parent, 'Punya wali');
+        $theirs = $this->notify($this->teacher->user, 'Punya guru');
+        Sanctum::actingAs($this->parent);
+
+        $this->deleteJson("/api/notifications/{$theirs->id}")->assertNotFound();
+        $this->deleteJson("/api/notifications/{$mine->id}")->assertOk()->assertJsonPath('data.unread_count', 0);
+
+        $this->assertModelMissing($mine);
+        $this->assertModelExists($theirs);
+    }
+
+    public function test_delete_all_removes_only_own_read_notifications(): void
+    {
+        $read = $this->notify($this->parent, 'Sudah dibaca');
+        $read->update(['read_at' => now()]);
+        $unread = $this->notify($this->parent, 'Belum dibaca');
+        $theirs = $this->notify($this->teacher->user, 'Punya guru');
+        $theirs->update(['read_at' => now()]);
+        Sanctum::actingAs($this->parent);
+
+        $this->deleteJson('/api/notifications')
+            ->assertOk()
+            ->assertJsonPath('data.deleted', 1)
+            ->assertJsonPath('data.unread_count', 1);
+
+        $this->assertModelMissing($read);
+        $this->assertModelExists($unread);
+        $this->assertModelExists($theirs);
+    }
+
+    public function test_notifications_older_than_30_days_are_pruned(): void
+    {
+        $old = $this->notify($this->parent, 'Lama');
+        $old->forceFill(['created_at' => now()->subDays(31)])->save();
+        $recent = $this->notify($this->parent, 'Baru');
+        $recent->forceFill(['created_at' => now()->subDays(29)])->save();
+
+        $this->artisan('model:prune', ['--model' => [UserNotification::class]])->assertSuccessful();
+
+        $this->assertModelMissing($old);
+        $this->assertModelExists($recent);
+    }
+
     public function test_admin_cannot_use_notification_endpoints(): void
     {
         Sanctum::actingAs($this->signInAsAdmin());

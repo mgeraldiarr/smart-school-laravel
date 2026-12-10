@@ -61,6 +61,28 @@ class NotificationController extends Controller
         ], 200);
     }
 
+    // DELETE /api/notifications/{id}
+    public function destroy(Request $request, int $id)
+    {
+        UserNotification::where('user_id', $request->user()->id)->findOrFail($id)->delete();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => ['unread_count' => $this->unreadCount($request)],
+        ], 200);
+    }
+
+    // DELETE /api/notifications: hapus semua yang sudah dibaca. Yang belum dibaca tetap ada.
+    public function destroyRead(Request $request)
+    {
+        $deleted = UserNotification::where('user_id', $request->user()->id)->whereNotNull('read_at')->delete();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => ['deleted' => $deleted, 'unread_count' => $this->unreadCount($request)],
+        ], 200);
+    }
+
     private function unreadCount(Request $request): int
     {
         return UserNotification::where('user_id', $request->user()->id)->whereNull('read_at')->count();
