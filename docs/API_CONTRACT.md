@@ -143,9 +143,19 @@ Respons `data`: `user` (`id`, `email`, `username`, `role`, `must_change_password
 ```
 
 - 200: `data.must_change_password = false`. Sesi di perangkat lain diakhiri.
-- 422: kata sandi lama salah, atau sandi baru kurang dari 8 karakter / sama dengan yang lama.
+- 422: kata sandi lama salah, atau sandi baru kurang dari 8 karakter / sama dengan yang lama / `password123`.
+- `current_password` boleh dikosongkan **hanya** selama `must_change_password` bernilai `true`.
 
-Aplikasi menampilkan layar wajib ganti sandi selama `user.must_change_password` bernilai `true`.
+**Wajib ganti sandi awal.** Selama `user.must_change_password` bernilai `true`, aplikasi hanya menampilkan
+layar buat kata sandi baru, dan server menolak semua endpoint lain dengan 403:
+
+```json
+{ "status": "error", "code": "password_change_required", "message": "Ganti kata sandi awal Anda dulu sebelum memakai aplikasi." }
+```
+
+Yang tetap bisa dipakai: `GET /auth/me`, `POST /auth/change-password`, `POST /auth/logout`,
+`DELETE /auth/device-token`. Penanda ini aktif untuk akun baru dan saat admin mereset sandi guru
+(reset juga mengakhiri semua sesi guru itu).
 
 ### POST /auth/profile-photo, DELETE /auth/profile-photo — **Baru** (Foto Profil)
 
