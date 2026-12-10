@@ -111,6 +111,11 @@ class ParentMonitoringController extends Controller
      */
     public function weeklySchedules(Request $request)
     {
+        // ?week=YYYY-MM-DD: sertakan tanggal tiap hari di minggu itu dan libur/jam kosongnya.
+        $request->validate(['week' => 'nullable|date_format:Y-m-d']);
+        $week = $request->filled('week') ? SchoolDay::weekDates(Carbon::parse($request->input('week'))) : [];
+        $exceptionOf = array_map(ScheduleException::lookup(...), $week);
+
         $student = $this->getStudentForParent($request);
         if (!$student) {
             return $this->childNotFound();
@@ -124,12 +129,14 @@ class ParentMonitoringController extends Controller
 
         $days = collect(['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'])->map(fn ($day) => [
             'day' => $day,
+            'date' => $week[$day] ?? null,
             'schedules' => ($schedules->get($day) ?? collect())->map(fn ($s) => [
                 'id' => $s->id,
                 'subject_name' => $s->subject->name ?? '-',
                 'teacher_name' => $s->teacher->full_name ?? '-',
                 'start_time' => substr($s->start_time, 0, 5),
                 'end_time' => substr($s->end_time, 0, 5),
+                'exception' => isset($exceptionOf[$day]) ? $exceptionOf[$day]($s)?->toApi() : null,
             ])->values(),
         ]);
 
