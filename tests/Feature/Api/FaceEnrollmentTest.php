@@ -164,6 +164,42 @@ class FaceEnrollmentTest extends AdminTestCase
         $this->assertEqualsWithDelta(0.9, $student->face_embedding[0][0], 1e-9);
     }
 
+    public function test_enroll_rejects_face_of_another_student_until_confirmed(): void
+    {
+        $budi = $this->makeStudent(['full_name' => 'Budi Santoso', 'class_id' => $this->makeClass('8-A')->id]);
+        $this->markEnrolled($budi);
+        $student = $this->makeStudent();
+        Sanctum::actingAs($this->makeAdminUser());
+        $url = "/api/admin/students/{$student->id}/face-enrollment";
+
+        $response = $this->postJson($url, $this->payload())
+            ->assertStatus(409)
+            ->assertJsonCount(1, 'data.matches')
+            ->assertJsonPath('data.matches.0.student_id', $budi->id)
+            ->assertJsonPath('data.matches.0.name', 'Budi Santoso')
+            ->assertJsonPath('data.matches.0.class', '8-A');
+        $this->assertStringNotContainsString('face_embedding', $response->getContent());
+        $this->assertFalse($student->fresh()->isFaceEnrolled());
+
+        $this->postJson($url, ['allow_duplicate' => true] + $this->payload())->assertCreated();
+        $this->assertTrue($student->fresh()->isFaceEnrolled());
+    }
+
+    public function test_enroll_ignores_different_faces_and_inactive_students(): void
+    {
+        // Setengah angka berlawanan tanda: kemiripan cosinus 0.
+        $different = $this->makeStudent();
+        $this->markEnrolled($different);
+        $different->forceFill([
+            'face_embedding' => [[...array_fill(0, 96, 0.05), ...array_fill(0, 96, -0.05)]],
+        ])->save();
+        $this->markEnrolled($this->makeStudent(['is_active' => false]));
+        $student = $this->makeStudent();
+        Sanctum::actingAs($this->makeAdminUser());
+
+        $this->postJson("/api/admin/students/{$student->id}/face-enrollment", $this->payload())->assertCreated();
+    }
+
     public function test_delete_clears_enrollment(): void
     {
         $student = $this->makeStudent();

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\SchoolClass;
 use App\Models\Student;
+use App\Services\FaceDuplicateFinder;
 use Illuminate\Http\Request;
 
 /**
@@ -59,8 +60,12 @@ class AdminFaceController extends Controller
         return response()->json(['status' => 'success', 'data' => $students]);
     }
 
-    /** POST /api/admin/students/{id}/face-enrollment — daftar atau daftar ulang (menimpa). */
-    public function enroll(Request $request, int $id)
+    /**
+     * POST /api/admin/students/{id}/face-enrollment — daftar atau daftar ulang (menimpa).
+     * 409 bila wajahnya mirip siswa lain, kecuali admin memastikan orangnya
+     * berbeda (allow_duplicate), misalnya anak kembar.
+     */
+    public function enroll(Request $request, FaceDuplicateFinder $duplicates, int $id)
     {
         $student = Student::findOrFail($id);
 
@@ -70,16 +75,27 @@ class AdminFaceController extends Controller
             'embeddings.*' => 'required|array|size:'.config('face.embedding_length'),
             'embeddings.*.*' => 'required|numeric',
             'liveness_passed' => 'required|accepted',
+            'allow_duplicate' => 'sometimes|boolean',
         ], [
             'model_version.in' => 'Versi model wajah tidak sesuai. Perbarui aplikasi.',
             'liveness_passed.accepted' => 'Pemeriksaan wajah hidup (kedip) belum lolos.',
         ]);
 
+        $samples = array_map(
+            fn (array $sample) => array_map('floatval', $sample),
+            $validated['embeddings'],
+        );
+
+        if (! $request->boolean('allow_duplicate') && $matches = $duplicates->find($student, $samples)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => "Wajah ini mirip dengan {$matches[0]['name']} ({$matches[0]['class']}). Data belum disimpan.",
+                'data' => ['matches' => $matches],
+            ], 409);
+        }
+
         $student->forceFill([
-            'face_embedding' => array_map(
-                fn (array $sample) => array_map('floatval', $sample),
-                $validated['embeddings'],
-            ),
+            'face_embedding' => $samples,
             'face_model_version' => $validated['model_version'],
             'face_enrolled_at' => now(),
         ])->save();

@@ -626,6 +626,10 @@ Daftar atau daftar ulang (menimpa data lama).
 - `embeddings`: 3–5 sampel (lurus, kiri, kanan, ...). Panjang setiap sampel harus sama dan sesuai model.
 - 201: `data` = `{ "student_id": 21, "face_enrolled": true, "samples": 3 }`.
 - 422: jumlah atau panjang sampel salah, atau `liveness_passed` bukan `true`.
+- 409: wajah mirip siswa aktif lain di sekolah (kemiripan ≥ `threshold`). Data belum disimpan.
+  `data` = `{ "matches": [ { "student_id": 4, "name": "Budi Santoso", "class": "8-A", "similarity": 0.9312 } ] }`,
+  paling mirip dulu. Bila admin memastikan orangnya berbeda (misal kembar), kirim ulang dengan
+  `"allow_duplicate": true`.
 
 ### DELETE /admin/students/{id}/face-enrollment
 
