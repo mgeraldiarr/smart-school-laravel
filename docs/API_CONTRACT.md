@@ -82,6 +82,8 @@ Aplikasi wajib memetakan nilai ini di **satu tempat**, bukan di tiap halaman.
 | Status kehadiran guru | `Hadir`, `Berhalangan`, `Digantikan`, `Belum_Konfirmasi` | `Belum_Konfirmasi` hanya di respons |
 | Jenis asesmen | `Tugas`, `UTS`, `UAS` | - |
 | Jenis pengecualian jadwal | `jam_kosong`, `libur` | - |
+| Topik Tanya Guru | `Kehadiran`, `Nilai`, `Tugas`, `Perilaku`, `Lainnya` | - |
+| Status Tanya Guru | `Menunggu`, `Dijawab`, `Selesai` | `Menunggu` = pesan terakhir dari wali |
 
 ---
 
@@ -479,7 +481,7 @@ Kedua `POST` dan `DELETE /notifications/{id}` mengembalikan `data` = `{ "unread_
 Saat diketuk (di pusat notifikasi, pop-up, atau push), aplikasi membuka tab sesuai `type`:
 presensi untuk `student_attendance`/`student_absent`; nilai untuk `grade_posted`/`grade_updated`;
 jadwal untuk `schedule_changed`, `schedule_exception`, `substitute_assigned`, `teacher_substituted`;
-profil untuk `homeroom_assigned`. Bila `data.student_id` ada, wali dengan beberapa anak dipindahkan ke anak itu.
+profil untuk `homeroom_assigned`; percakapan `data.question_id` untuk `question_message`. Bila `data.student_id` ada, wali dengan beberapa anak dipindahkan ke anak itu.
 
 Item:
 
@@ -508,6 +510,7 @@ Jenis yang sudah dikirim server:
 | `substitute_assigned` | Guru pengganti | Admin menunjuk guru ini sebagai pengganti |
 | `teacher_substituted` | Wali (kelas itu) | Admin menunjuk pengganti untuk pelajaran anak |
 | `schedule_exception` | Guru & wali terdampak | Admin menetapkan atau membatalkan libur/jam kosong. `data`: `exception_id`, `type`, `start_date`, `end_date`, `schedule_id` |
+| `question_message` | Guru atau wali | Lawan bicara menulis di Tanya Guru. `data`: `question_id`, `student_id`. Isi pesan tidak ikut |
 
 Presensi manual hanya memicu notifikasi bila statusnya berubah. Aplikasi menampilkan jenis yang belum
 dikenal sebagai info umum.
@@ -535,6 +538,62 @@ Setiap item notifikasi di atas juga dikirim sebagai push ke semua HP penerima: `
 `title` & `body`, `data` = isi `data` item (semua nilai string) ditambah `notification_id` dan `type`.
 Android: `priority: high`, `channel_id: smart_school`. Token yang ditolak FCM (`UNREGISTERED`) dihapus.
 Server tanpa `FIREBASE_CREDENTIALS` tidak mengirim push; endpoint lain tetap berjalan.
+
+---
+
+## 5a. Tanya Guru (`role:teacher`, `role:parent`) — **Baru**
+
+Wali bertanya ke guru yang mengajar anaknya; guru membalas di percakapan yang sama. Satu percakapan =
+satu wali, satu anak, satu guru, satu topik. Percakapan milik orang lain: 404.
+
+### GET /parent/teachers?student_id=
+
+Guru yang boleh ditanya: wali kelas (paling atas) dan semua guru mapel di kelas anak.
+
+```json
+{
+  "status": "success",
+  "data": {
+    "teachers": [{ "id": 1, "name": "Siti Rahma, S.Pd.", "is_homeroom": true, "subjects": ["IPA"] }],
+    "topics": ["Kehadiran", "Nilai", "Tugas", "Perilaku", "Lainnya"]
+  }
+}
+```
+
+### GET /questions
+
+`data.items`: maksimal 100 percakapan, yang belum selesai di atas, lalu terbaru dulu.
+
+```json
+{
+  "id": 7, "topic": "Nilai", "status": "Dijawab",
+  "student": { "id": 21, "name": "Ahmad Rizki", "class": "8-A" },
+  "teacher": { "id": 1, "name": "Siti Rahma, S.Pd." },
+  "parent": { "id": 4, "name": "Budi Pratama" },
+  "last_message": "Besok ada remedial, Pak.", "last_sender": "teacher",
+  "last_message_at": "2026-12-11T09:30:00+07:00", "unread_count": 1
+}
+```
+
+### POST /questions (wali)
+
+`{ "student_id": 21, "teacher_id": 1, "topic": "Nilai", "message": "..." }`. 201 dengan bentuk detail.
+422 bila guru tidak mengajar anak itu, topik tidak dikenal, atau pesan kosong / lebih dari 1000 karakter.
+
+### GET /questions/{id}
+
+Item di atas ditambah `messages`: `[{ "id": 31, "sender": "parent", "body": "...", "created_at": "..." }]`, terlama dulu.
+Membuka detail menandai pesan dan notifikasinya sudah dibaca.
+
+### POST /questions/{id}/messages
+
+`{ "message": "..." }`. 201 dengan bentuk detail. 422 bila percakapan sudah `Selesai`.
+
+### POST /questions/{id}/close
+
+Wali atau guru menandai percakapan selesai. Setelah itu tidak bisa dibalas; wali membuat pertanyaan baru.
+
+Mengirim pertanyaan dan balasan dibatasi 10 per menit per akun (429).
 
 ---
 
