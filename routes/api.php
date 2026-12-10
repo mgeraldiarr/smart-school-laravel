@@ -47,15 +47,20 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::post('/change-password', [AuthController::class, 'changePassword']);
-        Route::post('/profile-photo', [ProfilePhotoController::class, 'store']);
-        Route::delete('/profile-photo', [ProfilePhotoController::class, 'destroy']);
-        Route::post('/device-token', [DeviceTokenController::class, 'store']);
         Route::delete('/device-token', [DeviceTokenController::class, 'destroy']);
+
+        // Token push baru boleh didaftarkan setelah sandi awal diganti, supaya
+        // notifikasi anak tidak terkirim ke HP orang yang menebak sandi awal.
+        Route::middleware('password.changed')->group(function () {
+            Route::post('/profile-photo', [ProfilePhotoController::class, 'store']);
+            Route::delete('/profile-photo', [ProfilePhotoController::class, 'destroy']);
+            Route::post('/device-token', [DeviceTokenController::class, 'store']);
+        });
     });
 
     // Khusus guru. Setiap controller juga memastikan guru hanya mengakses
     // jadwal, kelas, dan nilai miliknya sendiri.
-    Route::middleware('role:teacher')->group(function () {
+    Route::middleware(['role:teacher', 'password.changed'])->group(function () {
         // modul presensi wajah dan guru
         Route::post('/attendance/face-scan', [AttendanceController::class, 'faceScan']);
         Route::get('/teacher/attendance/session', [AttendanceController::class, 'sessionAttendance']);
@@ -79,7 +84,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Notifikasi di aplikasi (guru dan wali), hanya milik pengguna sendiri.
-    Route::middleware('role:teacher,parent')->prefix('notifications')->group(function () {
+    Route::middleware(['role:teacher,parent', 'password.changed'])->prefix('notifications')->group(function () {
         Route::get('/', [NotificationController::class, 'index']);
         Route::post('/read-all', [NotificationController::class, 'readAll']);
         Route::post('/{id}/read', [NotificationController::class, 'read'])->whereNumber('id');
@@ -88,7 +93,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Khusus admin di aplikasi: hanya pendaftaran wajah siswa.
-    Route::middleware('role:admin')->prefix('admin')->group(function () {
+    Route::middleware(['role:admin', 'password.changed'])->prefix('admin')->group(function () {
         Route::get('/classes', [AdminFaceController::class, 'classes']);
         Route::get('/classes/{classId}/students', [AdminFaceController::class, 'classStudents'])->whereNumber('classId');
         Route::post('/students/{id}/face-enrollment', [AdminFaceController::class, 'enroll'])->whereNumber('id');
@@ -96,7 +101,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // Khusus wali murid: hanya data anak yang tertaut ke akunnya.
-    Route::middleware('role:parent')->prefix('parent')->group(function () {
+    Route::middleware(['role:parent', 'password.changed'])->prefix('parent')->group(function () {
         Route::get('/student-status', [ParentMonitoringController::class, 'todayStatus']);
         Route::get('/student-grades', [ParentMonitoringController::class, 'studentGrades']);
         Route::get('/attendance-recap', [ParentMonitoringController::class, 'attendanceRecap']);

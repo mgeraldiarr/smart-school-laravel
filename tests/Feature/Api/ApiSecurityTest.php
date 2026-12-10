@@ -273,6 +273,66 @@ class ApiSecurityTest extends AdminTestCase
         ])->assertOk()->assertJsonPath('data.user.must_change_password', false);
     }
 
+    public function test_account_with_initial_password_can_only_change_password_or_logout(): void
+    {
+        $user = $this->teacher->user;
+        $user->update(['must_change_password' => true]);
+        $token = $user->createToken('hp')->plainTextToken;
+        $this->withToken($token);
+
+        foreach (['/api/teacher/schedules', '/api/notifications'] as $path) {
+            $this->getJson($path)->assertForbidden()->assertJsonPath('code', 'password_change_required');
+        }
+        $this->postJson('/api/auth/device-token', ['token' => 'hp-1', 'platform' => 'android'])
+            ->assertForbidden()->assertJsonPath('code', 'password_change_required');
+        $this->getJson('/api/auth/me')->assertOk()->assertJsonPath('data.user.must_change_password', true);
+
+        // Baru masuk dengan sandi awal: sandi lama tidak perlu diketik lagi.
+        $this->postJson('/api/auth/change-password', ['password' => 'sandiBaru123', 'password_confirmation' => 'sandiBaru123'])
+            ->assertOk();
+
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/teacher/schedules')->assertOk();
+        // Setelah itu sandi lama wajib diisi seperti biasa.
+        $this->postJson('/api/auth/change-password', ['password' => 'sandiLain123', 'password_confirmation' => 'sandiLain123'])
+            ->assertStatus(422)->assertJsonValidationErrors('current_password');
+    }
+
+    public function test_parent_api_also_requires_password_change(): void
+    {
+        $parent = $this->makeParentAccount($this->student, 'wali-baru@example.com');
+        $parent->update(['must_change_password' => true]);
+        Sanctum::actingAs($parent);
+        $this->getJson('/api/parent/student-status')->assertForbidden()->assertJsonPath('code', 'password_change_required');
+    }
+
+    public function test_new_password_cannot_be_initial_or_current_password(): void
+    {
+        $user = $this->teacher->user;
+        $user->update(['must_change_password' => true]);
+        $this->withToken($user->createToken('hp')->plainTextToken);
+
+        foreach (['password123', 'secret123'] as $password) { // Sandi awal sekolah, dan sandi saat ini.
+            $this->postJson('/api/auth/change-password', ['password' => $password, 'password_confirmation' => $password])
+                ->assertStatus(422);
+        }
+        $this->assertTrue($user->fresh()->must_change_password);
+    }
+
+    public function test_admin_reset_ends_teacher_sessions(): void
+    {
+        $this->teacher->user->createToken('hp-hilang');
+
+        app(TeacherService::class)->save([
+            'nuptk' => $this->teacher->nuptk, 'full_name' => $this->teacher->full_name,
+            'email' => $this->teacher->user->email, 'reset_password' => true,
+        ], $this->teacher);
+
+        $user = $this->teacher->user->fresh();
+        $this->assertTrue($user->must_change_password);
+        $this->assertSame(0, $user->tokens()->count());
+    }
+
     // ---------- Helper ----------
 
     private function scanPayload(): array

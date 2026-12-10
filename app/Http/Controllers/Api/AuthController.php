@@ -9,15 +9,22 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
+use App\Imports\SpreadsheetImport;
 use App\Mail\OtpMail;
 use App\Models\User;
 use App\Models\Teacher;
 use App\Models\Student;
 use App\Models\SchoolParent;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\NotIn;
 
 class AuthController extends Controller
 {
     private const LOGIN_FAILED = 'NUPTK/NIS atau kata sandi salah.';
+
+    private const PASSWORD_MESSAGES = [
+        'password.not_in' => 'Kata sandi awal dari sekolah tidak boleh dipakai lagi.',
+    ];
 
     /**
      * 0. Login terpadu: satu kolom untuk NUPTK guru, NIS (akun wali), atau
@@ -93,6 +100,12 @@ class AuthController extends Controller
     {
         return User::where('username', $student->nis)->where('role', 'parent')->first()
             ?? $student->parents()->with('user')->first()?->user;
+    }
+
+    /** Sandi awal dari sekolah diketahui banyak orang, jadi tidak boleh dipilih lagi. */
+    private static function notDefaultPassword(): NotIn
+    {
+        return Rule::notIn([SpreadsheetImport::DEFAULT_PASSWORD]);
     }
 
     private function userPayload(User $user): array
@@ -286,20 +299,28 @@ class AuthController extends Controller
      * Ganti kata sandi untuk pengguna yang sedang login (dipakai layar
      * "wajib ganti sandi" saat login pertama dan menu Ubah Kata Sandi).
      * POST /api/auth/change-password
+     *
+     * Selama wajib ganti sandi, `current_password` boleh dikosongkan: pengguna
+     * baru saja masuk dengan sandi awal itu.
      */
     public function changePassword(Request $request)
     {
-        $validated = $request->validate([
-            'current_password' => 'required|string',
-            'password' => 'required|string|min:8|confirmed|different:current_password',
-        ]);
-
         $user = $request->user();
+        $validated = $request->validate([
+            'current_password' => [$user->must_change_password ? 'nullable' : 'required', 'string'],
+            'password' => ['required', 'string', 'min:8', 'confirmed', self::notDefaultPassword()],
+        ], self::PASSWORD_MESSAGES);
 
-        if (!Hash::check($validated['current_password'], $user->password)) {
+        if (isset($validated['current_password']) && ! Hash::check($validated['current_password'], $user->password)) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Kata sandi lama tidak sesuai.',
+            ], 422);
+        }
+        if (Hash::check($validated['password'], $user->password)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Kata sandi baru harus berbeda dari kata sandi lama.',
             ], 422);
         }
 
@@ -443,8 +464,8 @@ class AuthController extends Controller
         $validated = $request->validate([
             'email' => 'required|email',
             'otp' => 'required|string|size:6',
-            'password' => 'required|string|min:8|confirmed',
-        ]);
+            'password' => ['required', 'string', 'min:8', 'confirmed', self::notDefaultPassword()],
+        ], self::PASSWORD_MESSAGES);
 
         $record = DB::table('password_reset_tokens')->where('email', $validated['email'])->first();
 
