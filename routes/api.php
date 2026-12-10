@@ -83,6 +83,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/', [NotificationController::class, 'index']);
         Route::post('/read-all', [NotificationController::class, 'readAll']);
         Route::post('/{id}/read', [NotificationController::class, 'read'])->whereNumber('id');
+        Route::delete('/', [NotificationController::class, 'destroyRead']);
+        Route::delete('/{id}', [NotificationController::class, 'destroy'])->whereNumber('id');
     });
 
     // Khusus admin di aplikasi: hanya pendaftaran wajah siswa.

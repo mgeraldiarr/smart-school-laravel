@@ -434,6 +434,10 @@ Jadwal mingguan kelas anak: `data` = daftar per hari, tiap jadwal berisi `subjec
 | GET | `/notifications` | Query `page` (20 per halaman). Urut terbaru. |
 | POST | `/notifications/{id}/read` | Tandai sudah dibaca. Notifikasi milik orang lain: 404. |
 | POST | `/notifications/read-all` | - |
+| DELETE | `/notifications/{id}` | Hapus satu. Notifikasi milik orang lain: 404. **Baru** |
+| DELETE | `/notifications` | Hapus semua yang **sudah dibaca**. Yang belum dibaca tetap ada. `data`: `{ "deleted": 12, "unread_count": 4 }`. **Baru** |
+
+Notifikasi lebih dari 30 hari dihapus otomatis oleh server (lihat §7).
 
 Respons `GET /notifications`:
 
@@ -447,7 +451,12 @@ Respons `GET /notifications`:
 }
 ```
 
-Kedua `POST` mengembalikan `data` = `{ "unread_count": 4 }` untuk badge lonceng.
+Kedua `POST` dan `DELETE /notifications/{id}` mengembalikan `data` = `{ "unread_count": 4 }` untuk badge lonceng.
+
+Saat diketuk (di pusat notifikasi, pop-up, atau push), aplikasi membuka tab sesuai `type`:
+presensi untuk `student_attendance`/`student_absent`; nilai untuk `grade_posted`/`grade_updated`;
+jadwal untuk `schedule_changed`, `schedule_exception`, `substitute_assigned`, `teacher_substituted`;
+profil untuk `homeroom_assigned`. Bila `data.student_id` ada, wali dengan beberapa anak dipindahkan ke anak itu.
 
 Item:
 
@@ -547,6 +556,7 @@ Menghapus data wajah siswa. 200.
 | Perintah | Jadwal | Tugas |
 | --- | --- | --- |
 | `attendance:close-sessions` | tiap 5 menit, plus 00:10 untuk hari kemarin (`--date=yesterday`) | Jadwal yang sudah lewat jam selesai: siswa aktif tanpa catatan dicatat `Alpa`, metode `auto_close`, `check_in_time` = jam selesai pelajaran. Pelajaran yang ditiadakan (libur/jam kosong) dilewati. **Hanya pelajaran yang berjalan**: guru sudah konfirmasi mulai mengajar, atau sudah ada minimal satu siswa diabsen. Wali menerima `student_absent`. Guru tetap bisa mengoreksi lewat presensi manual sampai akhir hari. Aman dijalankan berulang. |
+| `model:prune --model=App\Models\UserNotification` | harian 01:00 | Hapus notifikasi (semua peran, termasuk admin) yang dibuat lebih dari 30 hari lalu. |
 | `attendance:alert-admins` | tiap menit | Kirim `lesson_not_started` dan `substitute_pending` ke semua admin. Pelajaran yang ditiadakan dilewati. Tiap pengingat dikirim sekali per pelajaran per tanggal. |
 
 Saat development: jalankan `php artisan schedule:work` di samping `php artisan serve`.
