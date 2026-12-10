@@ -123,6 +123,10 @@ Aturan:
 
 - Identifier yang tidak ditemukan dan kata sandi yang salah **sama-sama** menghasilkan 401 dengan pesan `"NUPTK/NIS atau kata sandi salah."`. Jangan bedakan keduanya, supaya orang luar tidak bisa menebak NUPTK/NIS mana yang terdaftar.
 - Akun nonaktif: 403.
+- Akun yang masih memakai kata sandi awal: 403 bila admin belum mengirimnya lewat WhatsApp, atau sudah lewat 7 hari sejak dikirim.
+  Status ini hanya dikembalikan setelah kata sandi cocok; tampilkan `message` apa adanya.
+- Kata sandi awal berbentuk `XXXX-XXXX`. Huruf kecil dan tanda hubung yang terlewat tetap diterima.
+- Satu NIS bisa punya dua akun wali (ayah dan ibu). Kata sandi menentukan akun siapa yang masuk.
 - Dibatasi `throttle` (misal 5 percobaan per menit per identifier).
 - NUPTK, NIS, dan username admin tidak boleh ada yang sama; web admin dan impor Excel wajib menolak nilai yang bentrok.
 
@@ -139,7 +143,7 @@ Respons `data`: `user` (`id`, `email`, `username`, `role`, `must_change_password
 ### POST /auth/change-password — **Ada**
 
 ```json
-{ "current_password": "password123", "password": "sandiBaru123", "password_confirmation": "sandiBaru123" }
+{ "current_password": "K7MP-2XQA", "password": "sandiBaru123", "password_confirmation": "sandiBaru123" }
 ```
 
 - 200: `data.must_change_password = false`. Sesi di perangkat lain diakhiri.
@@ -154,8 +158,8 @@ layar buat kata sandi baru, dan server menolak semua endpoint lain dengan 403:
 ```
 
 Yang tetap bisa dipakai: `GET /auth/me`, `POST /auth/change-password`, `POST /auth/logout`,
-`DELETE /auth/device-token`. Penanda ini aktif untuk akun baru dan saat admin mereset sandi guru
-(reset juga mengakhiri semua sesi guru itu).
+`DELETE /auth/device-token`. Penanda ini aktif untuk akun baru dan setiap kali admin mengirim
+kata sandi awal lewat menu **Akun & WhatsApp** di web admin (guru maupun wali; semua sesi lama berakhir).
 
 ### POST /auth/profile-photo, DELETE /auth/profile-photo — **Baru** (Foto Profil)
 

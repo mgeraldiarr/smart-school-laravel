@@ -3,11 +3,12 @@
 namespace App\Services;
 
 use App\Exceptions\DataConflict;
-use App\Imports\SpreadsheetImport;
 use App\Models\SchoolClass;
 use App\Models\SchoolParent;
 use App\Models\Student;
 use App\Models\User;
+use App\Support\InitialPassword;
+use App\Support\PhoneNumber;
 
 class StudentService
 {
@@ -52,7 +53,7 @@ class StudentService
      *
      * @throws DataConflict jika email sudah dipakai akun guru atau admin
      */
-    public function linkParent(Student $student, string $parentName, string $email): SchoolParent
+    public function linkParent(Student $student, string $parentName, string $email, string $phone): SchoolParent
     {
         $user = User::where('email', $email)->first();
 
@@ -65,13 +66,17 @@ class StudentService
             // Orang tua masuk dengan NIS anaknya; bila NIS sudah jadi username akun lain,
             // login tetap bisa lewat relasi parent_students.
             'username' => User::where('username', $student->nis)->exists() ? null : $student->nis,
-            'password' => SpreadsheetImport::DEFAULT_PASSWORD,
-            'must_change_password' => true, // Sandi default wajib diganti saat login pertama.
+            // Tidak ada yang tahu sandi ini; akun baru bisa dipakai setelah dikirim lewat WhatsApp.
+            'password' => InitialPassword::generate(),
+            'must_change_password' => true,
             'role' => 'parent',
             'is_active' => true,
         ]);
 
-        $parent = SchoolParent::updateOrCreate(['user_id' => $user->id], ['full_name' => $parentName]);
+        $parent = SchoolParent::updateOrCreate(['user_id' => $user->id], [
+            'full_name' => $parentName,
+            'phone_number' => PhoneNumber::normalize($phone),
+        ]);
         $parent->students()->syncWithoutDetaching([$student->id]);
 
         return $parent;

@@ -32,7 +32,20 @@ class TeacherTest extends AdminTestCase
         $teacher = Teacher::where('nuptk', '1234567890123456')->firstOrFail();
         $this->assertSame('teacher', $teacher->user->role);
         $this->assertSame('1234567890123456', $teacher->user->username);
-        $this->assertTrue(Hash::check('password123', $teacher->user->password));
+        $this->assertFalse(Hash::check('password123', $teacher->user->password));
+        $this->assertSame('Belum dikirim', $teacher->user->invitationStatus());
+    }
+
+    public function test_phone_is_required_when_adding_but_not_when_editing(): void
+    {
+        $this->post('/admin/teachers', $this->payload(['phone_number' => '']))->assertSessionHasErrors('phone_number');
+        $this->post('/admin/teachers', $this->payload(['phone_number' => '12345']))->assertSessionHasErrors('phone_number');
+
+        // Guru lama tanpa nomor tetap bisa dinonaktifkan.
+        $teacher = $this->makeTeacher();
+        $this->put("/admin/teachers/{$teacher->id}", $this->payload(['nuptk' => $teacher->nuptk, 'phone_number' => '', 'is_active' => '0']))
+            ->assertSessionHasNoErrors();
+        $this->assertFalse($teacher->fresh()->user->is_active);
     }
 
     public function test_email_already_used_by_another_account_is_rejected(): void
@@ -47,7 +60,7 @@ class TeacherTest extends AdminTestCase
             ->assertSessionHasErrors(['nuptk' => 'NUPTK hanya boleh berisi angka.']);
     }
 
-    public function test_editing_updates_account_and_can_reset_password_and_deactivate(): void
+    public function test_editing_updates_account_and_can_deactivate(): void
     {
         $teacher = $this->makeTeacher('1111222233334444', 'lama@example.com');
 
@@ -55,17 +68,15 @@ class TeacherTest extends AdminTestCase
             'nuptk' => '5555666677778888',
             'email' => 'baru@example.com',
             'is_active' => '0',
-            'reset_password' => '1',
         ]))->assertRedirect('/admin/teachers');
 
         $user = $teacher->fresh()->user;
         $this->assertSame('baru@example.com', $user->email);
         $this->assertSame('5555666677778888', $user->username);
         $this->assertFalse($user->is_active);
-        $this->assertTrue(Hash::check('password123', $user->password));
     }
 
-    public function test_editing_without_reset_keeps_password(): void
+    public function test_editing_keeps_password(): void
     {
         $teacher = $this->makeTeacher();
 

@@ -66,6 +66,13 @@
             @else
                 <p class="mt-4 text-sm text-hadir">Semua baris berhasil disimpan.</p>
             @endif
+
+            @if ($result['created'] > 0)
+                <a href="{{ route('admin.accounts.index', ['status' => 'belum']) }}" class="btn btn-primary mt-4 self-start">
+                    <x-icon name="chat" class="size-4" />
+                    Kirim akun lewat WhatsApp
+                </a>
+            @endif
         </x-admin.panel>
     @endif
 
@@ -86,7 +93,7 @@
                         <li>Tanggal lahir boleh ditulis 2011-05-12 atau 12/05/2011.</li>
                         <li>Kakak-adik dengan email wali yang sama otomatis tertaut ke satu akun orang tua.</li>
                     @else
-                        <li>NUPTK hanya berisi angka. Nomor HP boleh dikosongkan.</li>
+                        <li>NUPTK hanya berisi angka.</li>
                     @endif
                 </ul>
             </x-admin.panel>
@@ -136,7 +143,8 @@
                 @endforeach
             </ol>
             <p class="border-t border-garis px-5 py-3 text-[13px] text-redup">
-                Akun baru mendapat kata sandi awal <strong class="font-semibold text-teks">password123</strong>. Kata sandi akun lama tidak diubah.
+                Akun baru belum bisa dipakai sampai dikirim lewat menu
+                <a href="{{ route('admin.accounts.index', ['status' => 'belum']) }}" class="font-semibold text-dongker hover:underline">Akun &amp; WhatsApp</a>. Kata sandi akun lama tidak diubah.
             </p>
         </x-admin.panel>
     </div>

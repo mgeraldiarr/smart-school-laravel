@@ -79,7 +79,7 @@ class ImportTemplate
         $writer->addRow(Row::fromValues(['', 'Isi data mulai baris ke-2 di sheet pertama. Jangan ubah urutan kolom.']));
         $writer->addRow(Row::fromValues(['', 'Hapus baris contoh sebelum mengunggah, atau timpa dengan data asli.']));
         $writer->addRow(Row::fromValues(['', 'Data yang sudah ada akan diperbarui, bukan diduplikasi.']));
-        $writer->addRow(Row::fromValues(['', 'Kata sandi awal akun baru: '.SpreadsheetImport::DEFAULT_PASSWORD]));
+        $writer->addRow(Row::fromValues(['', 'Akun baru belum bisa dipakai sampai dikirim lewat menu Akun & WhatsApp.']));
         $writer->addRow(Row::fromValues([]));
         $writer->addRow(Row::fromValuesWithStyle(['Kolom', 'Keterangan'], $bold));
 

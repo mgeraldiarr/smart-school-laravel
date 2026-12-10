@@ -9,12 +9,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
-use App\Imports\SpreadsheetImport;
 use App\Mail\OtpMail;
 use App\Models\User;
 use App\Models\Teacher;
 use App\Models\Student;
 use App\Models\SchoolParent;
+use App\Support\InitialPassword;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\NotIn;
 
@@ -38,11 +39,11 @@ class AuthController extends Controller
             'password' => 'required|string',
         ]);
 
-        [$user, $student, $teacher] = $this->resolveLogin(trim($validated['identifier']));
+        [$user, $student, $teacher] = $this->resolveLogin(trim($validated['identifier']), $validated['password']);
 
         // Sandi dicek sebelum status aktif: kalau tidak, respons 403 membocorkan
         // bahwa identifier tersebut terdaftar.
-        if (! $user || ! Hash::check($validated['password'], $user->password)) {
+        if (! $user || ! InitialPassword::matches($validated['password'], $user)) {
             return response()->json(['status' => 'error', 'message' => self::LOGIN_FAILED], 401);
         }
 
@@ -51,6 +52,10 @@ class AuthController extends Controller
                 'status' => 'error',
                 'message' => 'Akun ini dinonaktifkan. Hubungi admin sekolah.',
             ], 403);
+        }
+
+        if ($blocked = $this->initialPasswordBlocked($user)) {
+            return $blocked;
         }
 
         $data = ['token' => $user->createToken($user->role.'-auth-token')->plainTextToken]
@@ -75,7 +80,7 @@ class AuthController extends Controller
      *
      * @return array{0: ?User, 1: ?Student, 2: ?Teacher}
      */
-    private function resolveLogin(string $identifier): array
+    private function resolveLogin(string $identifier, string $password): array
     {
         $teacher = Teacher::with('user')->where('nuptk', $identifier)->first();
         if ($teacher?->user) {
@@ -84,7 +89,7 @@ class AuthController extends Controller
 
         $student = Student::with('schoolClass')->where('nis', $identifier)->first();
         if ($student) {
-            $user = $this->parentUserFor($student);
+            $user = $this->parentUserFor($student, $password);
             if ($user) {
                 return [$user, $student, null];
             }
@@ -95,17 +100,53 @@ class AuthController extends Controller
         return [$admin, null, null];
     }
 
-    /** Akun wali untuk siswa: username = NIS, atau lewat relasi parent_students. */
-    private function parentUserFor(Student $student): ?User
+    /**
+     * Akun wali untuk siswa: username = NIS, atau lewat relasi parent_students.
+     * Ayah dan ibu bisa punya akun sendiri untuk NIS yang sama, jadi kata
+     * sandilah yang menentukan akun siapa yang masuk.
+     */
+    private function parentUserFor(Student $student, string $password): ?User
     {
-        return User::where('username', $student->nis)->where('role', 'parent')->first()
-            ?? $student->parents()->with('user')->first()?->user;
+        $candidates = User::where('role', 'parent')
+            ->where(fn ($q) => $q
+                ->where('username', $student->nis)
+                ->orWhereHas('schoolParent.students', fn ($s) => $s->whereKey($student->id)))
+            ->orderByRaw('CASE WHEN username = ? THEN 0 ELSE 1 END', [$student->nis])
+            ->orderBy('id')
+            ->get();
+
+        if ($candidates->count() < 2) {
+            return $candidates->first();
+        }
+
+        return $candidates->first(fn (User $user) => InitialPassword::matches($password, $user))
+            ?? $candidates->first();
     }
 
-    /** Sandi awal dari sekolah diketahui banyak orang, jadi tidak boleh dipilih lagi. */
+    /**
+     * Kata sandi awal hanya berlaku setelah admin mengirimnya lewat WhatsApp, dan
+     * hanya beberapa hari. Panggil setelah kata sandi terbukti cocok, supaya
+     * status akun tidak bocor ke orang luar.
+     */
+    private function initialPasswordBlocked(User $user): ?JsonResponse
+    {
+        if (! $user->must_change_password || $user->role === 'admin') {
+            return null;
+        }
+
+        $message = match (true) {
+            $user->invited_at === null => 'Akun ini belum diaktifkan. Minta admin sekolah mengirim akun Anda lewat WhatsApp.',
+            $user->invitationExpiresAt()->isPast() => 'Kata sandi awal sudah kedaluwarsa. Minta admin sekolah mengirim yang baru lewat WhatsApp.',
+            default => null,
+        };
+
+        return $message === null ? null : response()->json(['status' => 'error', 'message' => $message], 403);
+    }
+
+    /** Sandi awal lama diketahui banyak orang, jadi tidak boleh dipilih lagi. */
     private static function notDefaultPassword(): NotIn
     {
-        return Rule::notIn([SpreadsheetImport::DEFAULT_PASSWORD]);
+        return Rule::notIn([InitialPassword::LEGACY]);
     }
 
     private function userPayload(User $user): array
@@ -195,11 +236,15 @@ class AuthController extends Controller
             ], 403);
         }
 
-        if (!Hash::check($validated['password'], $teacher->user->password)) {
+        if (!InitialPassword::matches($validated['password'], $teacher->user)) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Kata sandi tidak sesuai.'
             ], 401);
+        }
+
+        if ($blocked = $this->initialPasswordBlocked($teacher->user)) {
+            return $blocked;
         }
 
         // Buat Sanctum token
@@ -231,7 +276,7 @@ class AuthController extends Controller
             ], 404);
         }
 
-        $user = $this->parentUserFor($student);
+        $user = $this->parentUserFor($student, $validated['password']);
 
         if (!$user) {
             return response()->json([
@@ -247,11 +292,15 @@ class AuthController extends Controller
             ], 403);
         }
 
-        if (!Hash::check($validated['password'], $user->password)) {
+        if (!InitialPassword::matches($validated['password'], $user)) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Kata sandi tidak sesuai.'
             ], 401);
+        }
+
+        if ($blocked = $this->initialPasswordBlocked($user)) {
+            return $blocked;
         }
 
         $token = $user->createToken('parent-auth-token')->plainTextToken;
@@ -311,13 +360,13 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed', self::notDefaultPassword()],
         ], self::PASSWORD_MESSAGES);
 
-        if (isset($validated['current_password']) && ! Hash::check($validated['current_password'], $user->password)) {
+        if (isset($validated['current_password']) && ! InitialPassword::matches($validated['current_password'], $user)) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Kata sandi lama tidak sesuai.',
             ], 422);
         }
-        if (Hash::check($validated['password'], $user->password)) {
+        if (InitialPassword::matches($validated['password'], $user)) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Kata sandi baru harus berbeda dari kata sandi lama.',

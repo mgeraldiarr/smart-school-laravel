@@ -48,7 +48,7 @@
                             <td class="text-redup">{{ $teacher->nuptk }}</td>
                             <td>
                                 <p>{{ $teacher->user->email ?? '-' }}</p>
-                                <p class="text-[13px] text-redup">{{ $teacher->phone_number ?? 'Tanpa nomor HP' }}</p>
+                                <p class="text-[13px] text-redup">{{ $teacher->phone_number ?? 'Tanpa nomor WhatsApp' }}</p>
                             </td>
                             <td class="whitespace-nowrap text-redup">{{ $teacher->schedules_count }} jam/minggu</td>
                             <td><x-admin.status :status="$teacher->user?->is_active ? 'Aktif' : 'Nonaktif'" /></td>

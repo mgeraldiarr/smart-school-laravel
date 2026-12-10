@@ -24,19 +24,22 @@ class StudentTest extends AdminTestCase
             'is_active' => '1',
             'parent_name' => 'Budi Pratama',
             'parent_email' => 'Budi@Example.com',
+            'parent_phone' => '+62 812-3456-7890',
         ])->assertRedirect('/admin/students')->assertSessionHas('success');
 
         $student = Student::where('nis', '20260001')->firstOrFail();
         $this->assertSame('9-B', $student->schoolClass->name);
         $this->assertSame('budi@example.com', $student->parents->first()->user->email);
         $this->assertSame('20260001', $student->parents->first()->user->username);
+        $this->assertSame('081234567890', $student->parents->first()->phone_number);
+        $this->assertSame('Belum dikirim', $student->parents->first()->user->invitationStatus());
     }
 
     public function test_parent_details_are_required_when_adding(): void
     {
         $this->post('/admin/students', [
             'nis' => '20260002', 'full_name' => 'Tanpa Wali', 'class_name' => '8-A', 'birth_date' => '2011-05-12',
-        ])->assertSessionHasErrors(['parent_name' => 'Nama wali wajib diisi.', 'parent_email']);
+        ])->assertSessionHasErrors(['parent_name' => 'Nama wali wajib diisi.', 'parent_email', 'parent_phone']);
     }
 
     public function test_nis_must_be_unique(): void
@@ -45,7 +48,7 @@ class StudentTest extends AdminTestCase
 
         $this->post('/admin/students', [
             'nis' => '20260003', 'full_name' => 'Kembar', 'class_name' => '8-A', 'birth_date' => '2011-05-12',
-            'parent_name' => 'Wali', 'parent_email' => 'wali@example.com',
+            'parent_name' => 'Wali', 'parent_email' => 'wali@example.com', 'parent_phone' => '081234567890',
         ])->assertSessionHasErrors(['nis' => 'NIS sudah dipakai.']);
 
         // Mengubah siswa itu sendiri dengan NIS yang sama tetap boleh.
@@ -72,7 +75,7 @@ class StudentTest extends AdminTestCase
 
         $this->put("/admin/students/{$student->id}", [
             'nis' => $student->nis, 'full_name' => $student->full_name, 'class_name' => '8-A', 'birth_date' => '2012-01-01',
-            'parent_name' => 'Wali', 'parent_email' => 'admin@example.com',
+            'parent_name' => 'Wali', 'parent_email' => 'admin@example.com', 'parent_phone' => '081234567890',
         ])->assertSessionHasErrors(['parent_email' => 'Email admin@example.com sudah dipakai akun admin.']);
     }
 

@@ -44,7 +44,7 @@ class TeacherController extends Controller
         $teacher = $this->save($request);
 
         return redirect()->route('admin.teachers.index')
-            ->with('success', "{$teacher->full_name} ditambahkan. Kata sandi awalnya password123.");
+            ->with('success', "{$teacher->full_name} ditambahkan. Kirim akunnya lewat menu Akun & WhatsApp.");
     }
 
     public function edit(Teacher $teacher): View
@@ -56,12 +56,8 @@ class TeacherController extends Controller
     {
         $this->save($request, $teacher);
 
-        $message = "Perubahan data {$teacher->full_name} disimpan.";
-        if ($request->boolean('reset_password')) {
-            $message .= ' Kata sandinya kembali ke password123.';
-        }
-
-        return redirect()->route('admin.teachers.index')->with('success', $message);
+        return redirect()->route('admin.teachers.index')
+            ->with('success', "Perubahan data {$teacher->full_name} disimpan.");
     }
 
     public function destroy(Teacher $teacher): RedirectResponse

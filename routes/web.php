@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AccountController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\GradeController;
@@ -41,6 +42,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::resource('subjects', SubjectController::class)->except('show');
         Route::resource('substitutions', SubstitutionController::class)->only(['index', 'edit', 'update']);
         Route::resource('schedule-exceptions', ScheduleExceptionController::class)->only(['index', 'create', 'store', 'destroy']);
+
+        Route::get('/accounts', [AccountController::class, 'index'])->name('accounts.index');
+        Route::post('/accounts/{user}/invite', [AccountController::class, 'invite'])->name('accounts.invite');
+        Route::patch('/accounts/{user}/phone', [AccountController::class, 'updatePhone'])->name('accounts.phone');
 
         Route::prefix('import/{type}')->whereIn('type', array_keys(ImportController::IMPORTS))->group(function () {
             Route::get('/', [ImportController::class, 'create'])->name('import.create');

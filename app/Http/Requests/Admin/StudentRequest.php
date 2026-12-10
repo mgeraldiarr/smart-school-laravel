@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\IndonesianPhone;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -23,8 +24,9 @@ class StudentRequest extends FormRequest
             'birth_date' => ['required', 'date', 'before:today'],
             'is_active' => ['boolean'],
             // Data wali wajib saat menambah siswa, opsional saat mengubah.
-            'parent_name' => [$creating ? 'required' : 'nullable', 'required_with:parent_email', 'string', 'max:255'],
-            'parent_email' => [$creating ? 'required' : 'nullable', 'required_with:parent_name', 'email', 'max:255'],
+            'parent_name' => [$creating ? 'required' : 'nullable', 'required_with:parent_email,parent_phone', 'string', 'max:255'],
+            'parent_email' => [$creating ? 'required' : 'nullable', 'required_with:parent_name,parent_phone', 'email', 'max:255'],
+            'parent_phone' => [$creating ? 'required' : 'nullable', 'required_with:parent_name,parent_email', new IndonesianPhone],
         ];
     }
 
@@ -37,6 +39,7 @@ class StudentRequest extends FormRequest
             'birth_date' => 'tanggal lahir',
             'parent_name' => 'nama wali',
             'parent_email' => 'email wali',
+            'parent_phone' => 'nomor WhatsApp wali',
         ];
     }
 
