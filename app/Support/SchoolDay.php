@@ -26,6 +26,23 @@ class SchoolDay
         return self::DAYS[$date->dayOfWeek];
     }
 
+    /**
+     * Tanggal Senin-Sabtu pada minggu yang memuat tanggal ini (minggu dimulai Senin).
+     *
+     * @return array<string, string> ["Senin" => "2026-11-23", ..., "Sabtu" => "2026-11-28"]
+     */
+    public static function weekDates(CarbonInterface $date): array
+    {
+        $monday = $date->copy()->startOfWeek(CarbonInterface::MONDAY);
+        $dates = [];
+        for ($i = 0; $i < 6; $i++) {
+            $day = $monday->copy()->addDays($i);
+            $dates[self::nameOf($day)] = $day->toDateString();
+        }
+
+        return $dates;
+    }
+
     /** Apakah jadwal ini berlangsung pada hari tanggal tersebut. */
     public static function isScheduledOn(Schedule $schedule, CarbonInterface $date): bool
     {

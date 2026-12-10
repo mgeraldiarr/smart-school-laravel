@@ -339,14 +339,18 @@ class AttendanceController extends Controller
     // GET /api/teacher/schedules
     // Dengan ?date=YYYY-MM-DD: jadwal hari itu, termasuk saat guru ini menjadi
     // pengganti, beserta status kehadiran guru (kontrak API §3).
+    // Dengan ?week=YYYY-MM-DD: jadwal mingguan, tiap jadwal memuat tanggalnya di
+    // minggu itu (Senin-Sabtu) dan pengecualiannya (libur/jam kosong).
     public function teacherSchedules(Request $request)
     {
         $teacher = $this->currentTeacher();
         $validated = $request->validate([
             'day' => 'nullable|string',
             'date' => 'nullable|date_format:Y-m-d',
+            'week' => 'nullable|date_format:Y-m-d|prohibits:date',
         ]);
         $date = $validated['date'] ?? null;
+        $week = isset($validated['week']) ? SchoolDay::weekDates(Carbon::parse($validated['week'])) : null;
         $day = $date ? SchoolDay::nameOf(Carbon::parse($date)) : ($validated['day'] ?? null);
 
         $schedules = Schedule::with(['schoolClass', 'subject', 'teacher'])
@@ -375,12 +379,13 @@ class AttendanceController extends Controller
             ? Attendance::where('date', $date)->whereIn('schedule_id', $schedules->pluck('id'))->get()->groupBy('schedule_id')
             : collect();
         $exceptionOf = $date ? ScheduleException::lookup($date) : null;
+        $weekExceptionOf = array_map(ScheduleException::lookup(...), $week ?? []);
         $classSizes = $date
             ? Student::where('is_active', true)->whereIn('class_id', $schedules->pluck('class_id'))
                 ->selectRaw('class_id, count(*) as total')->groupBy('class_id')->pluck('total', 'class_id')
             : collect();
 
-        $data = $schedules->sortBy('start_time')->values()->map(function (Schedule $sch) use ($teacher, $date, $records, $dayAttendances, $classSizes, $exceptionOf) {
+        $data = $schedules->sortBy('start_time')->values()->map(function (Schedule $sch) use ($teacher, $date, $records, $dayAttendances, $classSizes, $exceptionOf, $week, $weekExceptionOf) {
             $row = [
                 'id' => $sch->id,
                 'class_id' => $sch->class_id,
@@ -391,6 +396,14 @@ class AttendanceController extends Controller
                 'start_time' => Carbon::parse($sch->start_time)->format('H:i'),
                 'end_time' => Carbon::parse($sch->end_time)->format('H:i'),
             ];
+            if ($week) {
+                $lookup = $weekExceptionOf[$sch->day_of_week] ?? null;
+
+                return $row + [
+                    'date' => $week[$sch->day_of_week] ?? null,
+                    'exception' => $lookup ? $lookup($sch)?->toApi() : null,
+                ];
+            }
             if (! $date) {
                 return $row;
             }

@@ -70,6 +70,38 @@ class ScheduleExceptionTest extends AdminTestCase
             ->assertJsonPath('data.0.exception', null);
     }
 
+    public function test_weekly_schedules_show_exception_per_day(): void
+    {
+        $this->makeSchedule($this->teacher, $this->class, 'Rabu');
+        $this->makeSchedule($this->teacher, $this->class, 'Sabtu');
+        $this->libur(null, '2026-11-25', '2026-11-25'); // Hanya Rabu
+        Sanctum::actingAs($this->teacher->user);
+
+        // Tanggal mana pun di minggu itu, termasuk Minggu, menghasilkan minggu yang sama.
+        foreach (['2026-11-23', '2026-11-26', '2026-11-29'] as $week) {
+            $rows = collect($this->getJson("/api/teacher/schedules?week={$week}")->assertOk()->json('data'))->keyBy('day_of_week');
+
+            $this->assertCount(3, $rows);
+            $this->assertSame('2026-11-23', $rows['Senin']['date']);
+            $this->assertNull($rows['Senin']['exception']);
+            $this->assertSame('2026-11-25', $rows['Rabu']['date']);
+            $this->assertSame(['type' => 'libur', 'note' => 'Libur semester'], $rows['Rabu']['exception']);
+            $this->assertSame('2026-11-28', $rows['Sabtu']['date']);
+            $this->assertNull($rows['Sabtu']['exception']);
+        }
+
+        // Minggu berikutnya tidak terdampak.
+        $next = collect($this->getJson('/api/teacher/schedules?week=2026-11-30')->assertOk()->json('data'));
+        $this->assertTrue($next->every(fn ($row) => $row['exception'] === null));
+    }
+
+    public function test_week_cannot_be_combined_with_date(): void
+    {
+        Sanctum::actingAs($this->teacher->user);
+
+        $this->getJson('/api/teacher/schedules?week=2026-11-23&date=2026-11-23')->assertStatus(422);
+    }
+
     public function test_class_holiday_only_affects_that_class(): void
     {
         $other = $this->makeClass('9-B');
