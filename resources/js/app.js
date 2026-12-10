@@ -18,6 +18,15 @@ document.addEventListener('submit', (event) => {
     if (message && !window.confirm(message)) event.preventDefault();
 });
 
+// Kirim akun membuka WhatsApp di tab baru. Tombolnya dimatikan supaya klik ganda
+// tidak membuat dua kata sandi, lalu daftar dimuat ulang saat admin kembali.
+document.addEventListener('submit', (event) => {
+    if (event.defaultPrevented || !event.target.matches('[data-invite]')) return;
+
+    event.target.querySelector('button').disabled = true;
+    window.addEventListener('focus', () => window.location.reload(), { once: true });
+});
+
 // Buka-tutup menu samping di layar kecil.
 document.addEventListener('click', (event) => {
     const toggle = event.target.closest('[data-sidebar-toggle]');

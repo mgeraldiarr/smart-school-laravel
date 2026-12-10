@@ -16,8 +16,6 @@ use Throwable;
  */
 abstract class SpreadsheetImport
 {
-    public const DEFAULT_PASSWORD = 'password123';
-
     public function __construct(protected SpreadsheetReader $reader) {}
 
     /** Nama data yang diimpor, misal "siswa". */

@@ -3,11 +3,12 @@
 namespace App\Services;
 
 use App\Exceptions\DataConflict;
-use App\Imports\SpreadsheetImport;
 use App\Models\Attendance;
 use App\Models\Grade;
 use App\Models\Teacher;
 use App\Models\User;
+use App\Support\InitialPassword;
+use App\Support\PhoneNumber;
 
 class TeacherService
 {
@@ -15,7 +16,7 @@ class TeacherService
      * Buat atau perbarui guru beserta akun login-nya. Guru masuk ke aplikasi
      * dengan NUPTK, jadi username akun selalu disamakan dengan NUPTK.
      *
-     * @param  array{nuptk: string, full_name: string, email: string, phone_number?: ?string, is_active?: bool, reset_password?: bool}  $data
+     * @param  array{nuptk: string, full_name: string, email: string, phone_number?: ?string, is_active?: bool}  $data
      *
      * @throws DataConflict jika email atau NUPTK sudah dipakai akun lain
      */
@@ -33,12 +34,10 @@ class TeacherService
             'is_active' => $data['is_active'] ?? $user->is_active ?? true,
         ]);
 
-        if (! $user->exists || ($data['reset_password'] ?? false)) {
-            $user->password = SpreadsheetImport::DEFAULT_PASSWORD;
-            $user->must_change_password = true; // Sandi default wajib diganti saat login pertama.
-            if ($user->exists) {
-                $user->tokens()->delete(); // Reset admin mengakhiri sesi lama (misal HP guru hilang).
-            }
+        if (! $user->exists) {
+            // Tidak ada yang tahu sandi ini; akun baru bisa dipakai setelah dikirim lewat WhatsApp.
+            $user->password = InitialPassword::generate();
+            $user->must_change_password = true;
         }
 
         $user->save();
@@ -47,7 +46,7 @@ class TeacherService
             'user_id' => $user->id,
             'nuptk' => $data['nuptk'],
             'full_name' => $data['full_name'],
-            'phone_number' => ($data['phone_number'] ?? null) ?: null,
+            'phone_number' => PhoneNumber::normalize($data['phone_number'] ?? null),
         ])->save();
 
         return $teacher;

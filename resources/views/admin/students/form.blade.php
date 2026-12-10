@@ -54,6 +54,7 @@
                         <li class="px-3 py-2.5 text-sm">
                             <p class="font-semibold">{{ $parent->full_name }}</p>
                             <p class="text-redup">{{ $parent->user->email ?? '-' }}</p>
+                            <p class="text-redup">{{ $parent->phone_number ?? 'Belum ada nomor WhatsApp' }}</p>
                         </li>
                     @endforeach
                 </ul>
@@ -65,6 +66,9 @@
                 </x-admin.field>
                 <x-admin.field label="Email wali" name="parent_email" hint="Untuk kode OTP saat lupa kata sandi.">
                     <input id="parent_email" type="email" name="parent_email" value="{{ old('parent_email') }}" @required(! $editing) class="field" @error('parent_email') aria-invalid="true" @enderror>
+                </x-admin.field>
+                <x-admin.field label="Nomor WhatsApp wali" name="parent_phone" hint="Untuk mengirim akun dan dihubungi guru.">
+                    <input id="parent_phone" type="tel" name="parent_phone" value="{{ old('parent_phone') }}" @required(! $editing) placeholder="08xxxxxxxxxx" class="field" @error('parent_phone') aria-invalid="true" @enderror>
                 </x-admin.field>
             </div>
         </x-admin.panel>

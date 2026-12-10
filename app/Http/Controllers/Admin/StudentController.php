@@ -53,7 +53,7 @@ class StudentController extends Controller
         $student = $this->save($request);
 
         return redirect()->route('admin.students.index')
-            ->with('success', "{$student->full_name} ditambahkan.");
+            ->with('success', "{$student->full_name} ditambahkan. Kirim akun walinya lewat menu Akun & WhatsApp.");
     }
 
     public function edit(Student $student): View
@@ -93,7 +93,7 @@ class StudentController extends Controller
                 $student = $this->students->save($data, $student);
 
                 if (! empty($data['parent_email'])) {
-                    $this->students->linkParent($student, $data['parent_name'], $data['parent_email']);
+                    $this->students->linkParent($student, $data['parent_name'], $data['parent_email'], $data['parent_phone']);
                 }
 
                 return $student;

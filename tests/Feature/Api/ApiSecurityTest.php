@@ -11,7 +11,6 @@ use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Teacher;
 use App\Models\User;
-use App\Services\TeacherService;
 use Carbon\Carbon;
 use Laravel\Sanctum\Sanctum;
 use Tests\Feature\Admin\AdminTestCase;
@@ -230,20 +229,6 @@ class ApiSecurityTest extends AdminTestCase
 
     // ---------- Ganti kata sandi ----------
 
-    public function test_imported_teacher_must_change_password_on_first_login(): void
-    {
-        app(TeacherService::class)->save([
-            'nuptk' => '5555666677778888',
-            'full_name' => 'Dewi Lestari',
-            'email' => 'dewi@example.com',
-        ]);
-
-        $this->postJson('/api/auth/teacher/login', [
-            'nuptk' => '5555666677778888',
-            'password' => 'password123',
-        ])->assertOk()->assertJsonPath('data.user.must_change_password', true);
-    }
-
     public function test_change_password_clears_flag_and_revokes_other_sessions(): void
     {
         $user = $this->teacher->user;
@@ -317,20 +302,6 @@ class ApiSecurityTest extends AdminTestCase
                 ->assertStatus(422);
         }
         $this->assertTrue($user->fresh()->must_change_password);
-    }
-
-    public function test_admin_reset_ends_teacher_sessions(): void
-    {
-        $this->teacher->user->createToken('hp-hilang');
-
-        app(TeacherService::class)->save([
-            'nuptk' => $this->teacher->nuptk, 'full_name' => $this->teacher->full_name,
-            'email' => $this->teacher->user->email, 'reset_password' => true,
-        ], $this->teacher);
-
-        $user = $this->teacher->user->fresh();
-        $this->assertTrue($user->must_change_password);
-        $this->assertSame(0, $user->tokens()->count());
     }
 
     // ---------- Helper ----------

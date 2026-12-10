@@ -53,7 +53,7 @@ class ImportTest extends AdminTestCase
 
         $rows = iterator_to_array((new SpreadsheetReader())->rows($response->getFile()->getPathname(), 'xlsx'));
 
-        $this->assertSame(['NIS', 'Nama siswa', 'Kelas', 'Tanggal lahir', 'Nama wali', 'Email wali'], $rows[1]);
+        $this->assertSame(['NIS', 'Nama siswa', 'Kelas', 'Tanggal lahir', 'Nama wali', 'Email wali', 'Nomor WA wali'], $rows[1]);
         $this->assertSame('20241010', $rows[2][0]);
     }
 
@@ -70,20 +70,20 @@ class ImportTest extends AdminTestCase
         $teacher = Teacher::where('nuptk', '1234567890123456')->firstOrFail();
         $this->assertSame('teacher', $teacher->user->role);
         $this->assertSame('1234567890123456', $teacher->user->username);
-        $this->assertTrue(Hash::check('password123', $teacher->user->password));
+        $this->assertSame('Belum dikirim', $teacher->user->invitationStatus());
     }
 
     public function test_student_xlsx_accepts_excel_numbers_and_date_formats_and_reports_bad_rows(): void
     {
         $dateCell = Cell::fromValue(new DateTimeImmutable('2013-03-04'), (new Style())->withFormat('yyyy-mm-dd'));
 
-        $file = $this->xlsx(['NIS', 'Nama', 'Kelas', 'Lahir', 'Wali', 'Email'], [
-            [20250001, 'Satu', '7-D', $dateCell, 'Wali Satu', 'WALI.SATU@example.com'],
-            ['20250002', 'Dua', '7-D', '04/05/2013', 'Wali Dua', 'wali.dua@example.com'],
-            ['20250003', 'Tiga', '7-D', 41337, 'Wali Tiga', 'wali.tiga@example.com'],
-            ['20250004', 'Empat', '7-D', '2013-01-01', 'Wali Empat', 'bukan-email'],
-            ['', '', '', '', '', ''],
-            ['20250005', 'Lima', '7-D', '31/31/2013', 'Wali Lima', 'wali.lima@example.com'],
+        $file = $this->xlsx(['NIS', 'Nama', 'Kelas', 'Lahir', 'Wali', 'Email', 'WA'], [
+            [20250001, 'Satu', '7-D', $dateCell, 'Wali Satu', 'WALI.SATU@example.com', 81234567890],
+            ['20250002', 'Dua', '7-D', '04/05/2013', 'Wali Dua', 'wali.dua@example.com', 81234567890],
+            ['20250003', 'Tiga', '7-D', 41337, 'Wali Tiga', 'wali.tiga@example.com', 81234567890],
+            ['20250004', 'Empat', '7-D', '2013-01-01', 'Wali Empat', 'bukan-email', 81234567890],
+            ['', '', '', '', '', '', ''],
+            ['20250005', 'Lima', '7-D', '31/31/2013', 'Wali Lima', 'wali.lima@example.com', 81234567890],
         ]);
 
         $this->post('/admin/import/siswa', ['file' => $file])->assertSessionHas('import_result', function ($result) {
@@ -99,12 +99,13 @@ class ImportTest extends AdminTestCase
         $this->assertSame('2013-05-04', Student::where('nis', '20250002')->value('birth_date'));
         $this->assertSame('2013-03-04', Student::where('nis', '20250003')->value('birth_date'));
         $this->assertSame('7', Student::where('nis', '20250001')->first()->schoolClass->grade);
-        $this->assertTrue(User::where('email', 'wali.satu@example.com')->where('role', 'parent')->exists());
+        $parent = User::where('email', 'wali.satu@example.com')->where('role', 'parent')->firstOrFail();
+        $this->assertSame('081234567890', $parent->schoolParent->phone_number); // Nol di depan dibuang Excel.
     }
 
     public function test_semicolon_csv_from_indonesian_excel_is_supported(): void
     {
-        $file = $this->csv("NIS;Nama;Kelas;Lahir;Wali;Email\n20250010;Csv Satu;9-A;2011-02-03;Ibu Csv;ibu.csv@example.com\n");
+        $file = $this->csv("NIS;Nama;Kelas;Lahir;Wali;Email;WA\n20250010;Csv Satu;9-A;2011-02-03;Ibu Csv;ibu.csv@example.com;081234567890\n");
 
         $this->post('/admin/import/siswa', ['file' => $file])
             ->assertSessionHas('import_result', fn ($r) => $r['created'] === 1);
@@ -114,7 +115,7 @@ class ImportTest extends AdminTestCase
 
     public function test_reimport_updates_existing_rows_and_keeps_parent_password(): void
     {
-        $content = "NIS,Nama,Kelas,Lahir,Wali,Email\n20250020,Nama Lama,8-A,2011-02-03,Wali,wali@example.com\n";
+        $content = "NIS,Nama,Kelas,Lahir,Wali,Email,WA\n20250020,Nama Lama,8-A,2011-02-03,Wali,wali@example.com,081234567890\n";
         $this->post('/admin/import/siswa', ['file' => $this->csv($content)]);
 
         $parent = User::where('email', 'wali@example.com')->first();
@@ -130,9 +131,9 @@ class ImportTest extends AdminTestCase
 
     public function test_siblings_share_one_parent_account(): void
     {
-        $content = "NIS,Nama,Kelas,Lahir,Wali,Email\n"
-            ."20250030,Kakak,9-A,2011-02-03,Ibu Sama,ibu@example.com\n"
-            ."20250031,Adik,7-A,2013-02-03,Ibu Sama,ibu@example.com\n";
+        $content = "NIS,Nama,Kelas,Lahir,Wali,Email,WA\n"
+            ."20250030,Kakak,9-A,2011-02-03,Ibu Sama,ibu@example.com,081234567890\n"
+            ."20250031,Adik,7-A,2013-02-03,Ibu Sama,ibu@example.com,081234567890\n";
 
         $this->post('/admin/import/siswa', ['file' => $this->csv($content)]);
 
@@ -144,7 +145,7 @@ class ImportTest extends AdminTestCase
     {
         $this->makeTeacher(email: 'guru@example.com');
 
-        $this->post('/admin/import/siswa', ['file' => $this->csv("NIS,Nama,Kelas,Lahir,Wali,Email\n20250040,Siswa,8-A,2011-02-03,Wali,guru@example.com\n")])
+        $this->post('/admin/import/siswa', ['file' => $this->csv("NIS,Nama,Kelas,Lahir,Wali,Email,WA\n20250040,Siswa,8-A,2011-02-03,Wali,guru@example.com,081234567890\n")])
             ->assertSessionHas('import_result', fn ($r) => $r['created'] === 0
                 && $r['failures'][0]['message'] === 'Email guru@example.com sudah dipakai akun guru.');
 
@@ -156,10 +157,20 @@ class ImportTest extends AdminTestCase
     {
         $this->makeTeacher('9999888877776666', 'dipakai@example.com');
 
-        $this->post('/admin/import/guru', ['file' => $this->csv("NUPTK,Nama,Email,HP\n1234,Guru Baru,dipakai@example.com,\n12ab,Guru Huruf,huruf@example.com,\n")])
+        $this->post('/admin/import/guru', ['file' => $this->csv("NUPTK,Nama,Email,HP\n1234,Guru Baru,dipakai@example.com,081234567890\n12ab,Guru Huruf,huruf@example.com,081234567890\n")])
             ->assertSessionHas('import_result', function ($r) {
                 $this->assertSame('Email dipakai@example.com sudah dipakai akun lain.', $r['failures'][0]['message']);
                 $this->assertSame('NUPTK "12ab" hanya boleh berisi angka.', $r['failures'][1]['message']);
+
+                return true;
+            });
+    }
+
+    public function test_rows_without_a_valid_whatsapp_number_are_rejected(): void
+    {
+        $this->post('/admin/import/guru', ['file' => $this->csv("NUPTK,Nama,Email,WA\n1234,Guru Satu,satu@example.com,\n5678,Guru Dua,dua@example.com,021555\n")])
+            ->assertSessionHas('import_result', function ($r) {
+                $this->assertSame(['Nomor WA wajib diisi.', 'Nomor WhatsApp tidak valid. Contoh yang benar: 081234567890.'], array_column($r['failures'], 'message'));
 
                 return true;
             });

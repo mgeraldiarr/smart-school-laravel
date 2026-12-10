@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\IndonesianPhone;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -20,9 +21,9 @@ class TeacherRequest extends FormRequest
             'nuptk' => ['required', 'regex:/^\d+$/', 'max:25', Rule::unique('teachers', 'nuptk')->ignore($teacher)],
             'full_name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($teacher?->user_id)],
-            'phone_number' => ['nullable', 'regex:/^[0-9+\-\s]+$/', 'max:20'],
+            // Wajib saat menambah; guru lama tanpa nomor tetap bisa diubah atau dinonaktifkan.
+            'phone_number' => [$teacher ? 'nullable' : 'required', new IndonesianPhone],
             'is_active' => ['boolean'],
-            'reset_password' => ['boolean'],
         ];
     }
 
@@ -32,7 +33,7 @@ class TeacherRequest extends FormRequest
             'nuptk' => 'NUPTK',
             'full_name' => 'nama guru',
             'email' => 'email',
-            'phone_number' => 'nomor HP',
+            'phone_number' => 'nomor WhatsApp',
         ];
     }
 
@@ -40,7 +41,6 @@ class TeacherRequest extends FormRequest
     {
         return [
             'nuptk.regex' => 'NUPTK hanya boleh berisi angka.',
-            'phone_number.regex' => 'Nomor HP hanya boleh berisi angka, spasi, +, atau -.',
         ];
     }
 
@@ -48,7 +48,6 @@ class TeacherRequest extends FormRequest
     {
         $this->merge([
             'is_active' => $this->boolean('is_active'),
-            'reset_password' => $this->boolean('reset_password'),
             'email' => strtolower(trim((string) $this->input('email'))),
         ]);
     }

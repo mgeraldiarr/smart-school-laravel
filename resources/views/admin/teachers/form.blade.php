@@ -7,7 +7,7 @@
 @section('content')
     <x-admin.page-header
         :title="$editing ? $teacher->full_name : 'Tambah guru'"
-        :description="$editing ? 'NUPTK ' . $teacher->nuptk . ', mengajar ' . $teacher->schedules_count . ' jam per minggu.' : 'Akun login guru dibuat otomatis dengan kata sandi awal password123.'"
+        :description="$editing ? 'NUPTK ' . $teacher->nuptk . ', mengajar ' . $teacher->schedules_count . ' jam per minggu.' : 'Akun login guru dibuat otomatis. Kirim akunnya lewat menu Akun & WhatsApp.'"
         :back="['href' => route('admin.teachers.index'), 'label' => 'Daftar guru']" />
 
     <form method="POST" action="{{ $editing ? route('admin.teachers.update', $teacher) : route('admin.teachers.store') }}" class="grid gap-5 lg:grid-cols-3">
@@ -24,8 +24,8 @@
                     <input id="nuptk" name="nuptk" value="{{ old('nuptk', $teacher->nuptk) }}" required inputmode="numeric" class="field" @error('nuptk') aria-invalid="true" @enderror>
                 </x-admin.field>
 
-                <x-admin.field label="Nomor HP" name="phone_number">
-                    <input id="phone_number" type="tel" name="phone_number" value="{{ old('phone_number', $teacher->phone_number) }}" placeholder="08xxxxxxxxxx" class="field" @error('phone_number') aria-invalid="true" @enderror>
+                <x-admin.field label="Nomor WhatsApp" name="phone_number" hint="Untuk mengirim akun dan kata sandi awal.">
+                    <input id="phone_number" type="tel" name="phone_number" value="{{ old('phone_number', $teacher->phone_number) }}" @required(! $editing) placeholder="08xxxxxxxxxx" class="field" @error('phone_number') aria-invalid="true" @enderror>
                 </x-admin.field>
 
                 <x-admin.field label="Email" name="email" hint="Untuk kode OTP saat lupa kata sandi." class="sm:col-span-2">
@@ -46,14 +46,10 @@
                 </label>
 
                 @if ($editing)
-                    <input type="hidden" name="reset_password" value="0">
-                    <label class="flex items-start gap-2.5">
-                        <input type="checkbox" name="reset_password" value="1" @checked(old('reset_password')) class="mt-0.5 size-4 rounded accent-dongker">
-                        <span>
-                            <span class="block font-semibold">Atur ulang kata sandi</span>
-                            <span class="text-redup">Kata sandi kembali ke password123.</span>
-                        </span>
-                    </label>
+                    <p class="text-redup">
+                        Guru lupa kata sandi atau ganti HP?
+                        <a href="{{ route('admin.accounts.index', ['q' => $teacher->nuptk]) }}" class="font-semibold text-dongker hover:underline">Kirim kata sandi awal baru</a>.
+                    </p>
                 @endif
             </div>
         </x-admin.panel>
